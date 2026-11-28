@@ -10,8 +10,9 @@ use clap::Parser;
 use config::DedupConfig;
 use db::{
     AsyncDbWriter, BoundedHashCache, CandidatePair, DbWriteOp, DuplicateGroupOutput,
-    DuplicateReportOutput, PairCategory, PairEvaluationLog, SessionDb, VideoAttributes,
-    VideoRecord, current_epoch_secs, make_file_key, make_pair_key,
+    DuplicateReportOutput, FileCacheMutation, PairCategory, PairEvaluationLog, SessionDb,
+    UNIFIED_CACHE_DB_FILENAME, VideoAttributes, VideoRecord, current_epoch_secs, make_file_key,
+    make_pair_key,
 };
 use ffmpeg::{DecodeKind, SPARSE_SAMPLE_FRACTIONS, run_config_test};
 use pipeline::{DecodeJob, DecodePipeline, FRAME_CHANNEL_CAPACITY};
@@ -58,9 +59,17 @@ const HASH_LRU_CAPACITY: usize = 2000;
     about = "High-performance SQLite3-WAL crash-recoverable duplicate video detector CLI with mandatory --config-test GPU verification, cross-platform 72x72 HW downscaling, multi-threaded orchestrated pipeline, and 300K-file scaling"
 )]
 struct Args {
-    /// One or more directories containing video files (scanned recursively)
-    #[arg(required_unless_present = "config_test")]
+    /// One or more directories or individual video files (scanned recursively)
+    #[arg(required_unless_present_any = ["config_test", "inputs_from", "record_moves"])]
     directories: Vec<PathBuf>,
+
+    /// Optional newline-delimited UTF-8 file listing input directories and/or video files (avoids OS ARG_MAX limits on large batches)
+    #[arg(long = "inputs-from", value_name = "LIST_FILE")]
+    inputs_from: Option<PathBuf>,
+
+    /// Fast cache maintenance mode: JSON file of `[{"from": "...", "to": "..."}]` moved file pairs to relocate inside `rusty_video_cache.db`
+    #[arg(long = "record-moves", value_name = "MOVES_JSON")]
+    record_moves: Option<PathBuf>,
 
     /// Run FFmpeg + hardware-acceleration / CPU decode verification against dedup_config.yaml and exit
     #[arg(long = "config-test", default_value_t = false)]
@@ -1444,6 +1453,7 @@ impl UnionFind {
 struct Pass1EvalSummary {
     ordered_candidate_pairs: Vec<CandidatePair>,
     confirmed_edges: Vec<(usize, usize)>,
+    pass1_logged_pair_keys: Vec<String>,
     total_strong_bucketed: usize,
     strong_fastpath_confirmed: usize,
     conflicting_creator_rejected_pass1: usize,
@@ -1470,6 +1480,7 @@ fn run_pass1_pair_evaluator(
             let mut weak_pairs: Vec<CandidatePair> = Vec::new();
             let mut distinct_pairs: Vec<CandidatePair> = Vec::new();
             let mut confirmed_edges: Vec<(usize, usize)> = Vec::new();
+            let mut pass1_logged_pair_keys: Vec<String> = Vec::new();
             let mut total_strong_bucketed: usize = 0;
             let mut strong_fastpath_confirmed: usize = 0;
             let mut conflicting_creator_rejected_pass1: usize = 0;
@@ -1551,9 +1562,10 @@ fn run_pass1_pair_evaluator(
                                                 .to_string(),
                                     };
                                     let _ = db_tx.send(DbWriteOp::UpsertPairScore {
-                                        pair_key,
+                                        pair_key: pair_key.clone(),
                                         log: eval_entry,
                                     });
+                                    pass1_logged_pair_keys.push(pair_key);
                                 } else {
                                     if verbose {
                                         eprintln!(
@@ -1622,9 +1634,10 @@ fn run_pass1_pair_evaluator(
                                         detection_method: method.to_string(),
                                     };
                                     let _ = db_tx.send(DbWriteOp::UpsertPairScore {
-                                        pair_key,
+                                        pair_key: pair_key.clone(),
                                         log: eval_entry,
                                     });
+                                    pass1_logged_pair_keys.push(pair_key);
                                 } else {
                                     strong_pairs_for_pass2.push(pair);
                                 }
@@ -1650,6 +1663,7 @@ fn run_pass1_pair_evaluator(
             Pass1EvalSummary {
                 ordered_candidate_pairs,
                 confirmed_edges,
+                pass1_logged_pair_keys,
                 total_strong_bucketed,
                 strong_fastpath_confirmed,
                 conflicting_creator_rejected_pass1,
@@ -1683,10 +1697,95 @@ struct Pass2EvalThreadResult {
     creator_dir: CreatorDirectory,
 }
 
+#[derive(Debug, Deserialize)]
+struct MoveRecordSpec {
+    from: String,
+    #[serde(default)]
+    to: Option<String>,
+}
+
+fn canonical_or_parent_canonical(path: &Path) -> PathBuf {
+    if let Ok(c) = fs::canonicalize(path) {
+        return c;
+    }
+    if let (Some(parent), Some(fname)) = (path.parent(), path.file_name()) {
+        if let Ok(can_p) = fs::canonicalize(parent) {
+            return can_p.join(fname);
+        }
+    }
+    path.to_path_buf()
+}
+
 fn main() -> Result<()> {
     let start_time = Instant::now();
     let args = Args::parse();
     let verbose = args.verbose;
+
+    // Fast SQLite Relocation Mode (`--record-moves <JSON>`): updates moved paths in `< 5 ms` without FFmpeg startup!
+    if let Some(ref moves_json_path) = args.record_moves {
+        let raw = fs::read_to_string(moves_json_path)
+            .with_context(|| format!("Failed to read --record-moves JSON {:?}", moves_json_path))?;
+        let specs: Vec<MoveRecordSpec> = serde_json::from_str(&raw)
+            .with_context(|| format!("Failed to parse --record-moves JSON {:?}", moves_json_path))?;
+        let db_path = args.states_dir.join(UNIFIED_CACHE_DB_FILENAME);
+        if db_path.is_file() && !specs.is_empty() {
+            let mut sdb = SessionDb::open_or_create(&db_path, "unified_cache", &[], false)?;
+            let mut mutations = Vec::with_capacity(specs.len() * 2);
+            for sp in specs {
+                let raw_from = PathBuf::from(&sp.from);
+                let can_from = canonical_or_parent_canonical(&raw_from);
+                let can_from_str = can_from.to_string_lossy().to_string();
+
+                let Some(to_raw) = sp.to.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+                    mutations.push(FileCacheMutation::ArchiveAndDelete {
+                        deleted_path: can_from_str.clone(),
+                    });
+                    if sp.from != can_from_str {
+                        mutations.push(FileCacheMutation::ArchiveAndDelete {
+                            deleted_path: sp.from,
+                        });
+                    }
+                    continue;
+                };
+
+                let to_p = PathBuf::from(to_raw);
+                let Ok(meta) = fs::metadata(&to_p) else {
+                    continue;
+                };
+                let can_to = canonical_or_parent_canonical(&to_p);
+                let (dev, ino, mtime) = file_dev_inode_mtime(&can_to, &meta);
+                let size = meta.len();
+                let new_path_str = can_to.to_string_lossy().to_string();
+
+                mutations.push(FileCacheMutation::Relocate {
+                    old_path: can_from_str.clone(),
+                    new_path: new_path_str.clone(),
+                    new_dev: dev,
+                    new_ino: ino,
+                    new_size: size,
+                    new_mtime: mtime,
+                });
+                if sp.from != can_from_str {
+                    mutations.push(FileCacheMutation::Relocate {
+                        old_path: sp.from,
+                        new_path: new_path_str,
+                        new_dev: dev,
+                        new_ino: ino,
+                        new_size: size,
+                        new_mtime: mtime,
+                    });
+                }
+            }
+            let (relocated, _) = sdb.apply_file_mutations(&mutations, normalize_text_camel_aware)?;
+            if verbose && relocated > 0 {
+                eprintln!(
+                    "[SQLite Cache] Relocated {} moved file path(s) in {:?}.",
+                    relocated, db_path
+                );
+            }
+        }
+        return Ok(());
+    }
 
     let (mut dedup_cfg, config_source) = DedupConfig::load(args.dedup_config.as_deref())?;
 
@@ -1752,17 +1851,29 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    // Compute deterministic `sessionid` from the list of input directories
-    let (session_id, canonical_input_dirs) = compute_session_id(&args.directories);
+    // Assemble all input directories & file paths from positional args + `--inputs-from <FILE>`
+    let mut input_paths: Vec<PathBuf> = args.directories.clone();
+    if let Some(ref list_file) = args.inputs_from {
+        let list_raw = fs::read_to_string(list_file)
+            .with_context(|| format!("Failed to read --inputs-from file {:?}", list_file))?;
+        for line in list_raw.lines() {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                input_paths.push(PathBuf::from(trimmed));
+            }
+        }
+    }
+
+    // Compute deterministic `session_id` for telemetry labeling, while storing all file & pair
+    // caches inside the unified `<states_dir>/rusty_video_cache.db`!
+    let (session_id, canonical_input_dirs) = compute_session_id(&input_paths);
     fs::create_dir_all(&args.states_dir).with_context(|| {
         format!(
             "Failed to create session states directory {:?}",
             args.states_dir
         )
     })?;
-    let db_path = args
-        .states_dir
-        .join(format!("rusty_session_{}.db", session_id));
+    let db_path = args.states_dir.join(UNIFIED_CACHE_DB_FILENAME);
     let legacy_json_state_path = args
         .states_dir
         .join(format!(".rusty_temp_{}", session_id));
@@ -1781,6 +1892,14 @@ fn main() -> Result<()> {
     )?;
 
     if !args.reset_session {
+        let (migrated_dbs, imported_files, imported_pairs) =
+            session_db.migrate_and_remove_legacy_session_dbs(&args.states_dir)?;
+        if migrated_dbs > 0 {
+            eprintln!(
+                "[Migration] Consolidated and removed {} legacy rusty_session_*.db file(s) into {:?} ({} file records, {} pair scores).",
+                migrated_dbs, db_path, imported_files, imported_pairs
+            );
+        }
         if let Some((migrated_files, migrated_pairs)) =
             session_db.maybe_migrate_legacy_json(&legacy_json_state_path)?
         {
@@ -1865,7 +1984,7 @@ fn main() -> Result<()> {
     let mut discovered_files: Vec<(PathBuf, u64, u64, u64, i64)> = Vec::new();
     let mut skipped_overlapping_files: usize = 0;
 
-    for dir in &args.directories {
+    for dir in &input_paths {
         if !dir.exists() {
             eprintln!("Warning: Directory {:?} does not exist, skipping.", dir);
             continue;
@@ -2058,7 +2177,11 @@ fn main() -> Result<()> {
                             &matcher_ref,
                         );
 
-                    // Check SQLite3 WAL cache first
+                    // Check SQLite3 WAL cache:
+                    //   Tier 1: Exact `file_key` (`path|size|mtime`) hit
+                    //   Tier 2: Same-volume `(dev_id, inode, size, mtime)` rename/move self-heal (0 bytes read!)
+                    //   Tier 3: Cross-volume `(size, 192KB blake3_sample_hash)` move self-heal (0 ffprobe / 0 ffmpeg!)
+                    let mut precomputed_b3: Option<(Option<String>, u64)> = None;
                     if let Some(ref conn) = reader_conn {
                         let lookup_t0 = Instant::now();
                         if let Ok(Some(mut cached)) =
@@ -2067,7 +2190,7 @@ fn main() -> Result<()> {
                             let lookup_dur = lookup_t0.elapsed();
                             let mut updated = false;
                             let mut b3_bytes = 0u64;
-                            if needs_blake3 && cached.blake3_sample_hash.is_none() {
+                            if cached.blake3_sample_hash.is_none() {
                                 cached.blake3_sample_hash =
                                     compute_blake3_sample(&path, size).ok();
                                 b3_bytes = size.min((SAMPLE_CHUNK_SIZE as u64) * 3);
@@ -2083,9 +2206,6 @@ fn main() -> Result<()> {
                                 updated = true;
                             }
 
-                            // On-demand bitrate re-probe: if this row was cached before bitrate
-                            // collection (video_bitrate_bps == 0 && !bitrate_probed), run ffprobe
-                            // once and persist bitrates back to SQLite3 WAL.
                             if cached.video_bitrate_bps == 0 && !cached.bitrate_probed {
                                 let reprobe_t0 = Instant::now();
                                 match extract_ffprobe_metadata(&path, size) {
@@ -2188,8 +2308,102 @@ fn main() -> Result<()> {
                             out.push(cached);
                             continue;
                         }
+
+                        // Tier 2: Same-volume move/rename self-heal (`dev_id, inode, size, mtime`)
+                        if let Ok(Some((src_fkey, mut moved_rec))) =
+                            SessionDb::find_by_inode_and_size(conn, dev, ino, size, mtime)
+                        {
+                            let old_p = moved_rec.path.clone();
+                            let remove_src = !Path::new(&old_p).exists();
+                            moved_rec.path = path_str.clone();
+                            moved_rec.file_stem = file_stem.clone();
+                            moved_rec.normalized_stem = normalize_text_camel_aware(&file_stem);
+                            moved_rec.container_ext = path
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or(&moved_rec.container_ext)
+                                .to_lowercase();
+                            moved_rec.detected_creator = detected_creator;
+                            moved_rec.subject_title = subject_title;
+                            moved_rec.sequel_markers = sequel_markers;
+                            moved_rec.dev_id = dev;
+                            moved_rec.inode = ino;
+                            moved_rec.mtime_secs = mtime;
+
+                            let mut b3_bytes = 0u64;
+                            if moved_rec.blake3_sample_hash.is_none() {
+                                moved_rec.blake3_sample_hash = compute_blake3_sample(&path, size).ok();
+                                b3_bytes = size.min((SAMPLE_CHUNK_SIZE as u64) * 3);
+                            }
+
+                            let _ = db_tx_dev.send(DbWriteOp::CloneOrRelocateFromKey {
+                                source_file_key: src_fkey,
+                                target_file_key: file_key,
+                                old_path: old_p.clone(),
+                                record: moved_rec.clone(),
+                                remove_source: remove_src,
+                            });
+                            tel_ref.record_volume_sqlite_hit(dev, lookup_t0.elapsed(), b3_bytes);
+                            if verbose {
+                                eprintln!(
+                                    "  [Verbose][Pass 1a][{}/{}][SQLITE INODE RELOCATED HIT] {:?} -> {:?}",
+                                    current_idx, total_to_scan, old_p, path_str
+                                );
+                            }
+                            out.push(moved_rec);
+                            continue;
+                        }
+
+                        // Tier 3: Cross-volume move self-heal (`size_in_bytes` + `192 KB blake3_sample_hash`)
+                        let b3_opt = compute_blake3_sample(&path, size).ok();
+                        let b3_bytes = if b3_opt.is_some() {
+                            size.min((SAMPLE_CHUNK_SIZE as u64) * 3)
+                        } else {
+                            0
+                        };
+                        if let Some(ref b3_hex) = b3_opt {
+                            if let Ok(Some((src_fkey, mut xvol_rec))) =
+                                SessionDb::find_by_size_and_blake3(conn, size, b3_hex)
+                            {
+                                let old_p = xvol_rec.path.clone();
+                                let remove_src = !Path::new(&old_p).exists();
+                                xvol_rec.path = path_str.clone();
+                                xvol_rec.file_stem = file_stem.clone();
+                                xvol_rec.normalized_stem = normalize_text_camel_aware(&file_stem);
+                                xvol_rec.container_ext = path
+                                    .extension()
+                                    .and_then(|e| e.to_str())
+                                    .unwrap_or(&xvol_rec.container_ext)
+                                    .to_lowercase();
+                                xvol_rec.detected_creator = detected_creator;
+                                xvol_rec.subject_title = subject_title;
+                                xvol_rec.sequel_markers = sequel_markers;
+                                xvol_rec.dev_id = dev;
+                                xvol_rec.inode = ino;
+                                xvol_rec.mtime_secs = mtime;
+
+                                let _ = db_tx_dev.send(DbWriteOp::CloneOrRelocateFromKey {
+                                    source_file_key: src_fkey,
+                                    target_file_key: file_key,
+                                    old_path: old_p.clone(),
+                                    record: xvol_rec.clone(),
+                                    remove_source: remove_src,
+                                });
+                                tel_ref.record_volume_sqlite_hit(dev, lookup_t0.elapsed(), b3_bytes);
+                                if verbose {
+                                    eprintln!(
+                                        "  [Verbose][Pass 1a][{}/{}][SQLITE BLAKE3 CROSS-VOL HIT] {:?} -> {:?}",
+                                        current_idx, total_to_scan, old_p, path_str
+                                    );
+                                }
+                                out.push(xvol_rec);
+                                continue;
+                            }
+                        }
+                        precomputed_b3 = Some((b3_opt, b3_bytes));
                     }
 
+                    let _ = needs_blake3;
                     let file_timer = Instant::now();
                     let meta = match extract_ffprobe_metadata(&path, size) {
                         Ok(m) => m,
@@ -2206,13 +2420,12 @@ fn main() -> Result<()> {
                     tel_ref.record_bitrate_source("video", meta.video_bitrate_source);
                     tel_ref.record_bitrate_source("audio", meta.audio_bitrate_source);
 
-                    let (blake3_hash, b3_bytes) = if needs_blake3 {
-                        (
+                    let (blake3_hash, b3_bytes) = match precomputed_b3 {
+                        Some(pair) => pair,
+                        None => (
                             compute_blake3_sample(&path, size).ok(),
                             size.min((SAMPLE_CHUNK_SIZE as u64) * 3),
-                        )
-                    } else {
-                        (None, 0)
+                        ),
                     };
 
                     let elapsed = item_t0.elapsed();
@@ -2440,6 +2653,9 @@ fn main() -> Result<()> {
         uf.union(u, v);
     }
 
+    let mut current_run_pair_keys: HashSet<String> =
+        pass1_eval.pass1_logged_pair_keys.into_iter().collect();
+
     let ordered_candidate_pairs = pass1_eval.ordered_candidate_pairs;
     let total_pairs_to_eval = ordered_candidate_pairs.len();
 
@@ -2652,6 +2868,7 @@ fn main() -> Result<()> {
         let key1 = v1.file_key();
         let key2 = v2.file_key();
         let pair_key = make_pair_key(&key1, &key2);
+        current_run_pair_keys.insert(pair_key.clone());
 
         if verbose {
             print_heavy_verbose_pair_header(pair_idx + 1, total_pairs_to_eval, &pair, v1, v2);
@@ -3006,9 +3223,10 @@ fn main() -> Result<()> {
     telemetry.set_phase("output");
     db_writer.shutdown();
 
-    // Stream optional `--categories-log` directly from SQLite3 in constant RAM
+    // Stream optional `--categories-log` directly from SQLite3 in constant RAM (scoped to current run pairs)
     if let Some(cat_log_path) = &args.categories_log {
-        let exported = session_db.stream_categories_log_json(cat_log_path)?;
+        let exported = session_db
+            .stream_categories_log_json_for_keys(cat_log_path, Some(&current_run_pair_keys))?;
         eprintln!(
             "Streamed {} evaluated pair record(s) from SQLite3 WAL to {:?}.",
             exported, cat_log_path
@@ -3927,5 +4145,226 @@ telemetry:
         assert!(dash.contains("<0.1%"));
         assert!(dash.contains("22.5/h"));
         assert!(dash.contains("ffprobe: N/A (100% SQLite cache hit)"));
+    }
+
+    #[test]
+    fn unified_cache_db_migrates_and_deletes_legacy_session_dbs_and_heals_moves() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "rusty_dedup_unified_cache_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let states_dir = tmp_dir.join(".states");
+        fs::create_dir_all(&states_dir).unwrap();
+
+        let mk_rec = |path: &str, dev: u64, ino: u64, size: u64, b3: &str, seed: u64| VideoRecord {
+            path: path.to_string(),
+            file_stem: Path::new(path)
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .to_string(),
+            normalized_stem: "clip".to_string(),
+            detected_creator: Some("studio".to_string()),
+            subject_title: "clip".to_string(),
+            sequel_markers: vec!["part1".to_string()],
+            container_ext: "mp4".to_string(),
+            dev_id: dev,
+            inode: ino,
+            mtime_secs: 1700000000,
+            size_in_bytes: size,
+            runtime_exact_secs: 180.0,
+            runtime_in_seconds: 180,
+            video_height: 1080,
+            video_width: 1920,
+            video_codec: "H265".to_string(),
+            audio_codec: "AAC".to_string(),
+            video_bitrate_bps: 5_000_000,
+            audio_bitrate_bps: 192_000,
+            bitrate_probed: true,
+            blake3_sample_hash: Some(b3.to_string()),
+            sparse_hashes: vec![seed, seed + 1, seed + 2, seed + 3, seed + 4],
+            prefix_1fps_hashes: Some(vec![seed + 10, seed + 11]),
+            dense_1fps_hashes: Some(vec![seed + 100, seed + 101, seed + 102]),
+        };
+
+        // 1. Seed two legacy `rusty_session_*.db` databases (leaving WAL files on disk)
+        let leg1_path = states_dir.join("rusty_session_1111111111111111.db");
+        let leg2_path = states_dir.join("rusty_session_2222222222222222.db");
+        let rec_a = mk_rec("/misc/clip_a.mp4", 10, 1001, 40_000, "b3_aaa", 1000);
+        let rec_b = mk_rec("/misc/clip_b.mp4", 10, 1002, 50_000, "b3_bbb", 2000);
+        let rec_loser = mk_rec("/misc/clip_loser.wmv", 10, 1003, 60_000, "b3_loser", 3000);
+
+        {
+            let _ = SessionDb::open_or_create(&leg1_path, "1111", &["/misc".to_string()], false)
+                .unwrap();
+            let tel = Arc::new(TelemetryRegistry::new());
+            let w1 = AsyncDbWriter::spawn(leg1_path.clone(), 100, false, tel).unwrap();
+            w1.submit(DbWriteOp::UpsertFileRecord {
+                file_key: rec_a.file_key(),
+                record: rec_a.clone(),
+            });
+            w1.submit(DbWriteOp::UpsertPairScore {
+                pair_key: make_pair_key(&rec_a.file_key(), &rec_loser.file_key()),
+                log: PairEvaluationLog {
+                    file1: rec_a.path.clone(),
+                    file2: rec_loser.path.clone(),
+                    initial_category: "Strong".to_string(),
+                    final_outcome: "Confirmed duplicate file pair".to_string(),
+                    confidence: 0.98,
+                    matched_frames: 176,
+                    compared_runtime_secs: 180,
+                    best_offset_secs: 0,
+                    detection_method: "test".to_string(),
+                },
+            });
+            w1.shutdown();
+        }
+        {
+            let _ = SessionDb::open_or_create(&leg2_path, "2222", &["/misc".to_string()], false)
+                .unwrap();
+            let tel = Arc::new(TelemetryRegistry::new());
+            let w2 = AsyncDbWriter::spawn(leg2_path.clone(), 100, false, tel).unwrap();
+            w2.submit(DbWriteOp::UpsertFileRecord {
+                file_key: rec_b.file_key(),
+                record: rec_b.clone(),
+            });
+            w2.submit(DbWriteOp::UpsertFileRecord {
+                file_key: rec_loser.file_key(),
+                record: rec_loser.clone(),
+            });
+            w2.shutdown();
+        }
+        // Also place dummy `-wal` / `-shm` sidecars to confirm cleanup removes them
+        fs::write(format!("{}-shm", leg1_path.display()), b"dummy").unwrap();
+
+        // 2. Open unified `rusty_video_cache.db` and run one-time migration + immediate deletion
+        let unified_path = states_dir.join(UNIFIED_CACHE_DB_FILENAME);
+        let mut unified_db =
+            SessionDb::open_or_create(&unified_path, "unified", &["/anchor".to_string()], false)
+                .unwrap();
+        let (mig_dbs, mig_files, mig_pairs) = unified_db
+            .migrate_and_remove_legacy_session_dbs(&states_dir)
+            .unwrap();
+        assert_eq!(mig_dbs, 2);
+        assert_eq!(mig_files, 3);
+        assert_eq!(mig_pairs, 1);
+        assert!(!leg1_path.exists(), "Legacy DB 1 must be deleted immediately");
+        assert!(!leg2_path.exists(), "Legacy DB 2 must be deleted immediately");
+        assert!(!PathBuf::from(format!("{}-shm", leg1_path.display())).exists());
+
+        // Verify full dHash BLOBs survived migration
+        assert_eq!(
+            unified_db.load_dense_hashes(&rec_a.file_key()).unwrap(),
+            Some(vec![1100, 1101, 1102])
+        );
+        assert_eq!(
+            unified_db.load_prefix_hashes(&rec_b.file_key()).unwrap(),
+            Some(vec![2010, 2011])
+        );
+
+        // 3. Test `Relocate` + `ArchiveAndDelete` (`deleted_files_table` identical 25-column schema!)
+        let (relocated, deleted) = unified_db
+            .apply_file_mutations(
+                &[
+                    FileCacheMutation::Relocate {
+                        old_path: "/misc/clip_a.mp4".to_string(),
+                        new_path: "/anchor/clip_a.mp4".to_string(),
+                        new_dev: 10,
+                        new_ino: 1001,
+                        new_size: 40_000,
+                        new_mtime: 1700000000,
+                    },
+                    FileCacheMutation::ArchiveAndDelete {
+                        deleted_path: "/misc/clip_loser.wmv".to_string(),
+                    },
+                ],
+                normalize_text_camel_aware,
+            )
+            .unwrap();
+        assert_eq!(relocated, 1);
+        assert_eq!(deleted, 1);
+
+        let reader = unified_db.open_readonly_handle().unwrap();
+        let new_a_key = make_file_key("/anchor/clip_a.mp4", 40_000, 1700000000);
+        assert!(SessionDb::get_compact_file_record(&reader, &rec_a.file_key())
+            .unwrap()
+            .is_none());
+        let moved_a = SessionDb::get_compact_file_record(&reader, &new_a_key)
+            .unwrap()
+            .expect("relocated clip_a must exist at /anchor/clip_a.mp4");
+        assert_eq!(moved_a.sparse_hashes, vec![1000, 1001, 1002, 1003, 1004]);
+        assert_eq!(
+            unified_db.load_dense_hashes(&new_a_key).unwrap(),
+            Some(vec![1100, 1101, 1102])
+        );
+
+        // Verify `clip_loser.wmv` was removed from `file_records` + `pair_scores` AND archived in `deleted_files_table` with all 25 columns & BLOBs!
+        assert!(SessionDb::get_compact_file_record(&reader, &rec_loser.file_key())
+            .unwrap()
+            .is_none());
+        let (_, remaining_pairs) = unified_db.count_stats().unwrap();
+        assert_eq!(remaining_pairs, 0, "pair_scores referencing deleted loser must be deleted directly");
+
+        let (archived_path, archived_vcodec, archived_dense_blob): (String, String, Vec<u8>) = reader
+            .query_row(
+                "SELECT path, video_codec, dense_1fps_hashes FROM deleted_files_table WHERE file_key = ?1",
+                rusqlite::params![rec_loser.file_key()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .expect("deleted row must be archived in deleted_files_table");
+        assert_eq!(archived_path, "/misc/clip_loser.wmv");
+        assert_eq!(archived_vcodec, "H265");
+        assert_eq!(decode_u64_blob(&archived_dense_blob), vec![3100, 3101, 3102]);
+
+        // Verify `file_records` and `deleted_files_table` have identical column names & count (25 columns)
+        let get_cols = |tbl: &str| -> Vec<(String, String)> {
+            let mut st = reader.prepare(&format!("PRAGMA table_info({})", tbl)).unwrap();
+            st.query_map([], |r| Ok((r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        let fr_cols = get_cols("file_records");
+        let df_cols = get_cols("deleted_files_table");
+        assert_eq!(fr_cols.len(), 25);
+        assert_eq!(fr_cols, df_cols);
+
+        // 4. Test Tier-2 `(dev, inode, size, mtime)` and Tier-3 `(size, blake3)` self-healing + `CloneOrRelocateFromKey`
+        let (t2_key, _) = SessionDb::find_by_inode_and_size(&reader, 10, 1002, 50_000, 1700000000)
+            .unwrap()
+            .expect("Tier-2 inode lookup must hit clip_b");
+        assert_eq!(t2_key, rec_b.file_key());
+
+        let (t3_key, mut t3_rec) = SessionDb::find_by_size_and_blake3(&reader, 50_000, "b3_bbb")
+            .unwrap()
+            .expect("Tier-3 blake3 lookup must hit clip_b across volumes");
+        assert_eq!(t3_key, rec_b.file_key());
+
+        t3_rec.path = "/vol2/anchor/clip_b.mp4".to_string();
+        t3_rec.dev_id = 99;
+        t3_rec.inode = 9009;
+        let target_b_key = t3_rec.file_key();
+        let tel = Arc::new(TelemetryRegistry::new());
+        let writer = AsyncDbWriter::spawn(unified_path.clone(), 100, false, tel).unwrap();
+        writer.submit(DbWriteOp::CloneOrRelocateFromKey {
+            source_file_key: t3_key,
+            target_file_key: target_b_key.clone(),
+            old_path: "/misc/clip_b.mp4".to_string(),
+            record: t3_rec,
+            remove_source: true,
+        });
+        writer.shutdown();
+
+        assert_eq!(
+            unified_db.load_dense_hashes(&target_b_key).unwrap(),
+            Some(vec![2100, 2101, 2102]),
+            "CloneOrRelocateFromKey must copy heavy dense_1fps_hashes BLOB inside SQLite!"
+        );
+        assert!(SessionDb::get_compact_file_record(&reader, &rec_b.file_key())
+            .unwrap()
+            .is_none());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

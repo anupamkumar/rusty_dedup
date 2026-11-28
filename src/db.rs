@@ -182,6 +182,23 @@ pub fn decode_u64_blob(bytes: &[u8]) -> Vec<u64> {
     out
 }
 
+pub const UNIFIED_CACHE_DB_FILENAME: &str = "rusty_video_cache.db";
+
+#[derive(Debug, Clone)]
+pub enum FileCacheMutation {
+    Relocate {
+        old_path: String,
+        new_path: String,
+        new_dev: u64,
+        new_ino: u64,
+        new_size: u64,
+        new_mtime: i64,
+    },
+    ArchiveAndDelete {
+        deleted_path: String,
+    },
+}
+
 fn configure_wal_connection(conn: &Connection) -> Result<()> {
     conn.busy_timeout(Duration::from_secs(30))?;
     conn.execute_batch(
@@ -269,6 +286,46 @@ fn init_schema(conn: &Connection) -> Result<()> {
         )?;
     }
 
+    // Identical-schema forensic archive table for deleted duplicate files + fast secondary indexes
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS deleted_files_table (
+             file_key TEXT PRIMARY KEY,
+             path TEXT NOT NULL,
+             file_stem TEXT NOT NULL,
+             normalized_stem TEXT NOT NULL,
+             detected_creator TEXT,
+             subject_title TEXT NOT NULL,
+             sequel_markers_json TEXT NOT NULL,
+             container_ext TEXT NOT NULL,
+             dev_id INTEGER NOT NULL,
+             inode INTEGER NOT NULL,
+             mtime_secs INTEGER NOT NULL,
+             size_in_bytes INTEGER NOT NULL,
+             runtime_exact_secs REAL NOT NULL,
+             runtime_in_seconds INTEGER NOT NULL,
+             video_height INTEGER NOT NULL,
+             video_width INTEGER NOT NULL,
+             video_codec TEXT NOT NULL,
+             audio_codec TEXT NOT NULL,
+             video_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+             audio_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+             bitrate_probed INTEGER NOT NULL DEFAULT 0,
+             blake3_sample_hash TEXT,
+             sparse_hashes BLOB NOT NULL,
+             prefix_1fps_hashes BLOB,
+             dense_1fps_hashes BLOB
+         );
+         CREATE INDEX IF NOT EXISTS idx_file_records_path
+             ON file_records (path);
+         CREATE INDEX IF NOT EXISTS idx_file_records_inode
+             ON file_records (dev_id, inode, size_in_bytes, mtime_secs);
+         CREATE INDEX IF NOT EXISTS idx_file_records_blake3
+             ON file_records (size_in_bytes, blake3_sample_hash)
+             WHERE blake3_sample_hash IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS idx_deleted_files_path
+             ON deleted_files_table (path);",
+    )?;
+
     Ok(())
 }
 
@@ -335,6 +392,240 @@ impl SessionDb {
             .conn
             .query_row("SELECT COUNT(*) FROM pair_scores", [], |r| r.get(0))?;
         Ok((files as usize, pairs as usize))
+    }
+
+    /// Automatically imports all rows from legacy per-session `rusty_session_*.db` databases in
+    /// `states_dir` into this unified `rusty_video_cache.db`, then deletes each imported legacy
+    /// `.db` (+ `-wal` / `-shm`) file immediately once the transaction commits.
+    pub fn migrate_and_remove_legacy_session_dbs(
+        &mut self,
+        states_dir: &Path,
+    ) -> Result<(usize, usize, usize)> {
+        let Ok(rd) = fs::read_dir(states_dir) else {
+            return Ok((0, 0, 0));
+        };
+        let self_can = fs::canonicalize(&self.db_path).unwrap_or_else(|_| self.db_path.clone());
+
+        let mut legacy_dbs: Vec<PathBuf> = Vec::new();
+        for entry in rd.filter_map(|e| e.ok()) {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if fname.starts_with("rusty_session_") && fname.ends_with(".db") {
+                let can_p = fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+                if can_p != self_can {
+                    legacy_dbs.push(p);
+                }
+            }
+        }
+        legacy_dbs.sort();
+        if legacy_dbs.is_empty() {
+            return Ok((0, 0, 0));
+        }
+
+        let mut migrated_dbs = 0usize;
+        let mut imported_files = 0usize;
+        let mut imported_pairs = 0usize;
+
+        for legacy_path in legacy_dbs {
+            // Open read-write so SQLite automatically replays any uncheckpointed `-wal` tail!
+            let legacy_conn = match Connection::open(&legacy_path) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!(
+                        "Warning: Could not open legacy session DB {:?} for migration ({}); skipping.",
+                        legacy_path, e
+                    );
+                    continue;
+                }
+            };
+            let _ = configure_wal_connection(&legacy_conn);
+            if let Err(e) = init_schema(&legacy_conn) {
+                eprintln!(
+                    "Warning: Schema check failed on legacy DB {:?} ({}); skipping.",
+                    legacy_path, e
+                );
+                continue;
+            }
+
+            let mut file_rows: Vec<(String, VideoRecord)> = Vec::new();
+            if let Ok(mut stmt) = legacy_conn.prepare(
+                "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                        sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
+                        size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
+                        video_width, video_codec, audio_codec, video_bitrate_bps, audio_bitrate_bps,
+                        bitrate_probed, blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
+                 FROM file_records",
+            ) {
+                if let Ok(mapped) = stmt.query_map([], decode_full_file_record_row) {
+                    for r in mapped.flatten() {
+                        file_rows.push(r);
+                    }
+                }
+            }
+
+            let mut pair_rows: Vec<(String, PairEvaluationLog)> = Vec::new();
+            if let Ok(mut pstmt) = legacy_conn.prepare(
+                "SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
+                        matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+                 FROM pair_scores",
+            ) {
+                if let Ok(mapped) = pstmt.query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        PairEvaluationLog {
+                            file1: r.get(1)?,
+                            file2: r.get(2)?,
+                            initial_category: r.get(3)?,
+                            final_outcome: r.get(4)?,
+                            confidence: r.get(5)?,
+                            matched_frames: r.get::<_, i64>(6)? as usize,
+                            compared_runtime_secs: r.get::<_, i64>(7)? as u64,
+                            best_offset_secs: r.get(8)?,
+                            detection_method: r.get(9)?,
+                        },
+                    ))
+                }) {
+                    for pr in mapped.flatten() {
+                        pair_rows.push(pr);
+                    }
+                }
+            }
+
+            drop(legacy_conn);
+
+            let tx = self.conn.transaction()?;
+            for (fkey, rec) in &file_rows {
+                upsert_file_record_tx(&tx, fkey, rec)?;
+            }
+            for (pkey, plog) in &pair_rows {
+                upsert_pair_score_tx(&tx, pkey, plog)?;
+            }
+            tx.commit()?;
+
+            imported_files += file_rows.len();
+            imported_pairs += pair_rows.len();
+            migrated_dbs += 1;
+
+            // Transaction committed safely -> delete legacy `.db`, `.db-wal`, and `.db-shm` immediately!
+            let _ = fs::remove_file(&legacy_path);
+            let _ = fs::remove_file(format!("{}-wal", legacy_path.display()));
+            let _ = fs::remove_file(format!("{}-shm", legacy_path.display()));
+        }
+
+        if migrated_dbs > 0 {
+            let _ = self
+                .conn
+                .execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
+        }
+
+        Ok((migrated_dbs, imported_files, imported_pairs))
+    }
+
+    /// Applies post-move relocations and archive-before-delete mutations atomically in SQLite.
+    pub fn apply_file_mutations(
+        &mut self,
+        mutations: &[FileCacheMutation],
+        normalize_stem_fn: impl Fn(&str) -> String,
+    ) -> Result<(usize, usize)> {
+        if mutations.is_empty() {
+            return Ok((0, 0));
+        }
+        let tx = self.conn.transaction()?;
+        let mut relocated_count = 0usize;
+        let mut deleted_count = 0usize;
+
+        for m in mutations {
+            match m {
+                FileCacheMutation::ArchiveAndDelete { deleted_path } => {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO deleted_files_table
+                         SELECT * FROM file_records WHERE path = ?1",
+                        params![deleted_path],
+                    )?;
+                    let removed = tx.execute(
+                        "DELETE FROM file_records WHERE path = ?1",
+                        params![deleted_path],
+                    )?;
+                    let _ = tx.execute(
+                        "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
+                        params![deleted_path],
+                    );
+                    deleted_count += removed;
+                }
+                FileCacheMutation::Relocate {
+                    old_path,
+                    new_path,
+                    new_dev,
+                    new_ino,
+                    new_size,
+                    new_mtime,
+                } => {
+                    let existing: Option<(String, VideoRecord)> = tx
+                        .query_row(
+                            "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                                    sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
+                                    size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
+                                    video_width, video_codec, audio_codec, video_bitrate_bps, audio_bitrate_bps,
+                                    bitrate_probed, blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
+                             FROM file_records
+                             WHERE path = ?1
+                             ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
+                             LIMIT 1",
+                            params![old_path],
+                            decode_full_file_record_row,
+                        )
+                        .optional()?;
+
+                    if let Some((old_key, mut rec)) = existing {
+                        let p_new = Path::new(new_path);
+                        let new_stem = p_new
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(&rec.file_stem)
+                            .to_string();
+                        let new_ext = p_new
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or(&rec.container_ext)
+                            .to_lowercase();
+                        rec.path = new_path.clone();
+                        rec.file_stem = new_stem.clone();
+                        rec.normalized_stem = normalize_stem_fn(&new_stem);
+                        rec.container_ext = new_ext;
+                        rec.dev_id = *new_dev;
+                        rec.inode = *new_ino;
+                        rec.size_in_bytes = *new_size;
+                        rec.mtime_secs = *new_mtime;
+
+                        let new_key = make_file_key(new_path, *new_size, *new_mtime);
+                        upsert_file_record_tx(&tx, &new_key, &rec)?;
+                        if old_key != new_key {
+                            let _ = tx.execute(
+                                "DELETE FROM file_records WHERE file_key = ?1",
+                                params![old_key],
+                            );
+                        }
+                        if old_path != new_path {
+                            let _ = tx.execute(
+                                "DELETE FROM file_records WHERE path = ?1",
+                                params![old_path],
+                            );
+                            let _ = tx.execute(
+                                "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
+                                params![old_path],
+                            );
+                        }
+                        relocated_count += 1;
+                    }
+                }
+            }
+        }
+
+        tx.commit()?;
+        Ok((relocated_count, deleted_count))
     }
 
     /// One-time automatic migration if an older `.states/.rusty_temp_{sessionid}` JSON state exists
@@ -421,6 +712,54 @@ impl SessionDb {
         .map_err(Into::into)
     }
 
+    /// Tier-2 self-healing lookup: matches same-volume moved/renamed files by `(dev_id, inode, size_in_bytes, mtime_secs)`.
+    pub fn find_by_inode_and_size(
+        conn: &Connection,
+        dev_id: u64,
+        inode: u64,
+        size_in_bytes: u64,
+        mtime_secs: i64,
+    ) -> Result<Option<(String, VideoRecord)>> {
+        conn.query_row(
+            "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                    sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
+                    size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
+                    video_width, video_codec, audio_codec, video_bitrate_bps, audio_bitrate_bps,
+                    bitrate_probed, blake3_sample_hash, sparse_hashes
+             FROM file_records
+             WHERE dev_id = ?1 AND inode = ?2 AND size_in_bytes = ?3 AND mtime_secs = ?4
+             ORDER BY bitrate_probed DESC
+             LIMIT 1",
+            params![dev_id as i64, inode as i64, size_in_bytes as i64, mtime_secs],
+            decode_compact_keyed_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    /// Tier-3 self-healing lookup: matches cross-volume moved files by `(size_in_bytes, blake3_sample_hash)`.
+    pub fn find_by_size_and_blake3(
+        conn: &Connection,
+        size_in_bytes: u64,
+        blake3_sample_hash: &str,
+    ) -> Result<Option<(String, VideoRecord)>> {
+        conn.query_row(
+            "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                    sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
+                    size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
+                    video_width, video_codec, audio_codec, video_bitrate_bps, audio_bitrate_bps,
+                    bitrate_probed, blake3_sample_hash, sparse_hashes
+             FROM file_records
+             WHERE size_in_bytes = ?1 AND blake3_sample_hash = ?2
+             ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
+             LIMIT 1",
+            params![size_in_bytes as i64, blake3_sample_hash],
+            decode_compact_keyed_row,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
     pub fn load_prefix_hashes(&self, file_key: &str) -> Result<Option<Vec<u64>>> {
         let blob: Option<Option<Vec<u8>>> = self
             .conn
@@ -470,36 +809,53 @@ impl SessionDb {
             .map_err(Into::into)
     }
 
-    /// Streams all rows from `pair_scores` directly to a JSON array file using constant RAM
-    /// (avoids holding millions of `PairEvaluationLog` structs in memory on 300K-file scans).
+    /// Streams rows from `pair_scores` directly to a JSON array file using constant RAM.
+    /// When `allowed_pair_keys` is `Some`, exports only pairs evaluated/touched in the current run.
+    #[cfg(test)]
     pub fn stream_categories_log_json(&self, out_path: &Path) -> Result<usize> {
+        self.stream_categories_log_json_for_keys(out_path, None)
+    }
+
+    pub fn stream_categories_log_json_for_keys(
+        &self,
+        out_path: &Path,
+        allowed_pair_keys: Option<&std::collections::HashSet<String>>,
+    ) -> Result<usize> {
         let file = File::create(out_path)
             .with_context(|| format!("Failed to create categories log {:?}", out_path))?;
         let mut writer = BufWriter::new(file);
         writer.write_all(b"[\n")?;
 
         let mut stmt = self.conn.prepare(
-            "SELECT file1, file2, initial_category, final_outcome, confidence,
+            "SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
                     matched_frames, compared_runtime_secs, best_offset_secs, detection_method
              FROM pair_scores ORDER BY pair_key ASC",
         )?;
         let rows = stmt.query_map([], |r| {
-            Ok(PairEvaluationLog {
-                file1: r.get(0)?,
-                file2: r.get(1)?,
-                initial_category: r.get(2)?,
-                final_outcome: r.get(3)?,
-                confidence: r.get(4)?,
-                matched_frames: r.get::<_, i64>(5)? as usize,
-                compared_runtime_secs: r.get::<_, i64>(6)? as u64,
-                best_offset_secs: r.get(7)?,
-                detection_method: r.get(8)?,
-            })
+            Ok((
+                r.get::<_, String>(0)?,
+                PairEvaluationLog {
+                    file1: r.get(1)?,
+                    file2: r.get(2)?,
+                    initial_category: r.get(3)?,
+                    final_outcome: r.get(4)?,
+                    confidence: r.get(5)?,
+                    matched_frames: r.get::<_, i64>(6)? as usize,
+                    compared_runtime_secs: r.get::<_, i64>(7)? as u64,
+                    best_offset_secs: r.get(8)?,
+                    detection_method: r.get(9)?,
+                },
+            ))
         })?;
 
         let mut count = 0usize;
         for row in rows {
-            let entry = row?;
+            let (pkey, entry) = row?;
+            if let Some(allowed) = allowed_pair_keys {
+                if !allowed.contains(&pkey) {
+                    continue;
+                }
+            }
             if count > 0 {
                 writer.write_all(b",\n")?;
             }
@@ -510,6 +866,80 @@ impl SessionDb {
         writer.flush()?;
         Ok(count)
     }
+}
+
+fn decode_compact_keyed_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, VideoRecord)> {
+    let fkey: String = row.get(0)?;
+    let sequel_json: String = row.get(6)?;
+    let sequel_markers: Vec<String> = serde_json::from_str(&sequel_json).unwrap_or_default();
+    let sparse_blob: Vec<u8> = row.get(22)?;
+    Ok((
+        fkey,
+        VideoRecord {
+            path: row.get(1)?,
+            file_stem: row.get(2)?,
+            normalized_stem: row.get(3)?,
+            detected_creator: row.get(4)?,
+            subject_title: row.get(5)?,
+            sequel_markers,
+            container_ext: row.get(7)?,
+            dev_id: row.get::<_, i64>(8)? as u64,
+            inode: row.get::<_, i64>(9)? as u64,
+            mtime_secs: row.get(10)?,
+            size_in_bytes: row.get::<_, i64>(11)? as u64,
+            runtime_exact_secs: row.get(12)?,
+            runtime_in_seconds: row.get::<_, i64>(13)? as u64,
+            video_height: row.get::<_, i64>(14)? as u32,
+            video_width: row.get::<_, i64>(15)? as u32,
+            video_codec: row.get(16)?,
+            audio_codec: row.get(17)?,
+            video_bitrate_bps: row.get::<_, i64>(18)?.max(0) as u64,
+            audio_bitrate_bps: row.get::<_, i64>(19)?.max(0) as u64,
+            bitrate_probed: row.get::<_, i64>(20)? != 0,
+            blake3_sample_hash: row.get(21)?,
+            sparse_hashes: decode_u64_blob(&sparse_blob),
+            prefix_1fps_hashes: None,
+            dense_1fps_hashes: None,
+        },
+    ))
+}
+
+fn decode_full_file_record_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, VideoRecord)> {
+    let fkey: String = row.get(0)?;
+    let sequel_json: String = row.get(6)?;
+    let sequel_markers: Vec<String> = serde_json::from_str(&sequel_json).unwrap_or_default();
+    let sparse_blob: Vec<u8> = row.get(22)?;
+    let prefix_blob: Option<Vec<u8>> = row.get(23)?;
+    let dense_blob: Option<Vec<u8>> = row.get(24)?;
+    Ok((
+        fkey,
+        VideoRecord {
+            path: row.get(1)?,
+            file_stem: row.get(2)?,
+            normalized_stem: row.get(3)?,
+            detected_creator: row.get(4)?,
+            subject_title: row.get(5)?,
+            sequel_markers,
+            container_ext: row.get(7)?,
+            dev_id: row.get::<_, i64>(8)? as u64,
+            inode: row.get::<_, i64>(9)? as u64,
+            mtime_secs: row.get(10)?,
+            size_in_bytes: row.get::<_, i64>(11)? as u64,
+            runtime_exact_secs: row.get(12)?,
+            runtime_in_seconds: row.get::<_, i64>(13)? as u64,
+            video_height: row.get::<_, i64>(14)? as u32,
+            video_width: row.get::<_, i64>(15)? as u32,
+            video_codec: row.get(16)?,
+            audio_codec: row.get(17)?,
+            video_bitrate_bps: row.get::<_, i64>(18)?.max(0) as u64,
+            audio_bitrate_bps: row.get::<_, i64>(19)?.max(0) as u64,
+            bitrate_probed: row.get::<_, i64>(20)? != 0,
+            blake3_sample_hash: row.get(21)?,
+            sparse_hashes: decode_u64_blob(&sparse_blob),
+            prefix_1fps_hashes: prefix_blob.map(|b| decode_u64_blob(&b)),
+            dense_1fps_hashes: dense_blob.map(|b| decode_u64_blob(&b)),
+        },
+    ))
 }
 
 fn upsert_file_record_tx(conn: &Connection, file_key: &str, rec: &VideoRecord) -> Result<()> {
@@ -601,6 +1031,13 @@ pub enum DbWriteOp {
     UpsertFileRecord {
         file_key: String,
         record: VideoRecord,
+    },
+    CloneOrRelocateFromKey {
+        source_file_key: String,
+        target_file_key: String,
+        old_path: String,
+        record: VideoRecord,
+        remove_source: bool,
     },
     UpdateBitrates {
         file_key: String,
@@ -790,6 +1227,42 @@ impl AsyncDbWriter {
             let res = match op {
                 DbWriteOp::UpsertFileRecord { file_key, record } => {
                     upsert_file_record_tx(&tx, &file_key, &record)
+                }
+                DbWriteOp::CloneOrRelocateFromKey {
+                    source_file_key,
+                    target_file_key,
+                    old_path,
+                    mut record,
+                    remove_source,
+                } => {
+                    // Copy heavy `prefix_1fps_hashes` & `dense_1fps_hashes` BLOBs directly inside SQLite!
+                    if let Ok(Some((pref_opt, dense_opt))) = tx
+                        .query_row(
+                            "SELECT prefix_1fps_hashes, dense_1fps_hashes FROM file_records WHERE file_key = ?1",
+                            params![source_file_key],
+                            |r| Ok((r.get::<_, Option<Vec<u8>>>(0)?, r.get::<_, Option<Vec<u8>>>(1)?)),
+                        )
+                        .optional()
+                    {
+                        if record.prefix_1fps_hashes.is_none() {
+                            record.prefix_1fps_hashes = pref_opt.map(|b| decode_u64_blob(&b));
+                        }
+                        if record.dense_1fps_hashes.is_none() {
+                            record.dense_1fps_hashes = dense_opt.map(|b| decode_u64_blob(&b));
+                        }
+                    }
+                    let u_res = upsert_file_record_tx(&tx, &target_file_key, &record);
+                    if u_res.is_ok() && remove_source && source_file_key != target_file_key {
+                        let _ = tx.execute(
+                            "DELETE FROM file_records WHERE file_key = ?1",
+                            params![source_file_key],
+                        );
+                        let _ = tx.execute(
+                            "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
+                            params![old_path],
+                        );
+                    }
+                    u_res
                 }
                 DbWriteOp::UpdateBitrates {
                     file_key,

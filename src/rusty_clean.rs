@@ -49,6 +49,10 @@ struct Args {
     /// Optional path to save the verbose execution report as a JSON file as well
     #[arg(short = 'o', long = "report-out")]
     report_out: Option<PathBuf>,
+
+    /// Directory containing `rusty_video_cache.db` so moved winners/non-dups are relocated and deleted losers are archived into `deleted_files_table`
+    #[arg(long = "states-dir", default_value = ".states")]
+    states_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -752,7 +756,8 @@ fn move_file_with_progress(
         }
     }
 
-    // Cross-volume fallback: stream copy with live byte progress bar, then remove source file
+    // Cross-volume fallback: stream copy with live byte progress bar, preserving mtime, then remove source file
+    let src_modified = fs::metadata(src).and_then(|m| m.modified()).ok();
     let mut reader = File::open(src)
         .with_context(|| format!("Failed to open source file {:?} for cross-volume move", src))?;
     let mut writer = File::create(dest).with_context(|| {
@@ -801,6 +806,9 @@ fn move_file_with_progress(
         let _ = std::io::stdout().flush();
     }
 
+    if let Some(mt) = src_modified {
+        let _ = writer.set_modified(mt);
+    }
     writer
         .sync_all()
         .with_context(|| format!("Failed to fsync destination file {:?}", dest))?;
@@ -882,91 +890,93 @@ fn discover_input_directories_fast(
         dirs.insert(normalize_dir_path_cached(&p, dir_cache));
     }
 
-    // Fallback: if `duplicates.json` didn't embed `input_directories`, check SQLite3 WAL
+    // Fallback: ONLY if `duplicates.json` didn't embed `input_directories`, check SQLite3 WAL
     // `.states/rusty_session_*.db` (`session_meta`) and legacy `.states/.rusty_temp_*` headers.
-    let mut candidate_state_dirs = Vec::new();
-    candidate_state_dirs.push(PathBuf::from(".states"));
-    if let Some(parent) = dup_json_path.parent() {
-        candidate_state_dirs.push(parent.join(".states"));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            candidate_state_dirs.push(exe_dir.join(".states"));
+    if report.input_directories.is_empty() {
+        let mut candidate_state_dirs = Vec::new();
+        candidate_state_dirs.push(PathBuf::from(".states"));
+        if let Some(parent) = dup_json_path.parent() {
+            candidate_state_dirs.push(parent.join(".states"));
         }
-    }
-
-    let mut merge_if_overlapping =
-        |parsed_dirs: Vec<String>, source_path: &Path, dirs_set: &mut BTreeSet<PathBuf>| {
-            let normalized_cands: Vec<PathBuf> = parsed_dirs
-                .iter()
-                .map(|d| normalize_dir_path_cached(Path::new(d), dir_cache))
-                .collect();
-            let overlaps = normalized_cands
-                .iter()
-                .any(|cp| dirs_set.iter().any(|d| d.starts_with(cp)));
-            if overlaps {
-                if verbose {
-                    eprintln!(
-                        "[Verbose][+{:.3}s] Matched session state {:?} -> root input dirs: {:?}",
-                        global_start.elapsed().as_secs_f64(),
-                        source_path,
-                        parsed_dirs
-                    );
-                }
-                for cp in normalized_cands {
-                    dirs_set.insert(cp);
-                }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                candidate_state_dirs.push(exe_dir.join(".states"));
             }
-        };
+        }
 
-    for sdir in candidate_state_dirs {
-        if let Ok(entries) = fs::read_dir(&sdir) {
-            for entry in entries.filter_map(|e| e.ok()) {
-                let fname = entry.file_name().to_string_lossy().to_string();
-                let entry_path = entry.path();
+        let mut merge_if_overlapping =
+            |parsed_dirs: Vec<String>, source_path: &Path, dirs_set: &mut BTreeSet<PathBuf>| {
+                let normalized_cands: Vec<PathBuf> = parsed_dirs
+                    .iter()
+                    .map(|d| normalize_dir_path_cached(Path::new(d), dir_cache))
+                    .collect();
+                let overlaps = normalized_cands
+                    .iter()
+                    .any(|cp| dirs_set.iter().any(|d| d.starts_with(cp)));
+                if overlaps {
+                    if verbose {
+                        eprintln!(
+                            "[Verbose][+{:.3}s] Matched session state {:?} -> root input dirs: {:?}",
+                            global_start.elapsed().as_secs_f64(),
+                            source_path,
+                            parsed_dirs
+                        );
+                    }
+                    for cp in normalized_cands {
+                        dirs_set.insert(cp);
+                    }
+                }
+            };
 
-                // 3. SQLite3 WAL session DB (`rusty_session_*.db`)
-                if fname.starts_with("rusty_session_") && fname.ends_with(".db") {
-                    if let Ok(conn) = rusqlite::Connection::open_with_flags(
-                        &entry_path,
-                        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
-                            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-                    ) {
-                        if let Ok(dirs_json) = conn.query_row(
-                            "SELECT value FROM session_meta WHERE key = 'canonical_input_directories'",
-                            [],
-                            |r| r.get::<_, String>(0),
+        for sdir in candidate_state_dirs {
+            if let Ok(entries) = fs::read_dir(&sdir) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    let entry_path = entry.path();
+
+                    // 3. SQLite3 WAL session DB (`rusty_session_*.db`)
+                    if fname.starts_with("rusty_session_") && fname.ends_with(".db") {
+                        if let Ok(conn) = rusqlite::Connection::open_with_flags(
+                            &entry_path,
+                            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                                | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
                         ) {
-                            if let Ok(parsed_dirs) = serde_json::from_str::<Vec<String>>(&dirs_json)
-                            {
-                                merge_if_overlapping(parsed_dirs, &entry_path, &mut dirs);
+                            if let Ok(dirs_json) = conn.query_row(
+                                "SELECT value FROM session_meta WHERE key = 'canonical_input_directories'",
+                                [],
+                                |r| r.get::<_, String>(0),
+                            ) {
+                                if let Ok(parsed_dirs) = serde_json::from_str::<Vec<String>>(&dirs_json)
+                                {
+                                    merge_if_overlapping(parsed_dirs, &entry_path, &mut dirs);
+                                }
                             }
                         }
+                        continue;
                     }
-                    continue;
-                }
 
-                // 4. Legacy JSON session state (`.rusty_temp_*`)
-                if fname.starts_with(".rusty_temp_") && !fname.contains(".tmp.") {
-                    if let Ok(mut file) = File::open(&entry_path) {
-                        let mut head_buf = vec![0u8; 4096];
-                        if let Ok(n) = file.read(&mut head_buf) {
-                            let head_str = String::from_utf8_lossy(&head_buf[..n]);
-                            if let Some(start_idx) = head_str.find("\"canonical_input_directories\"") {
-                                let after_key = &head_str[start_idx..];
-                                if let (Some(open_b), Some(close_b)) =
-                                    (after_key.find('['), after_key.find(']'))
-                                {
-                                    if open_b < close_b {
-                                        let arr_slice = &after_key[open_b..=close_b];
-                                        if let Ok(parsed_dirs) =
-                                            serde_json::from_str::<Vec<String>>(arr_slice)
-                                        {
-                                            merge_if_overlapping(
-                                                parsed_dirs,
-                                                &entry_path,
-                                                &mut dirs,
-                                            );
+                    // 4. Legacy JSON session state (`.rusty_temp_*`)
+                    if fname.starts_with(".rusty_temp_") && !fname.contains(".tmp.") {
+                        if let Ok(mut file) = File::open(&entry_path) {
+                            let mut head_buf = vec![0u8; 4096];
+                            if let Ok(n) = file.read(&mut head_buf) {
+                                let head_str = String::from_utf8_lossy(&head_buf[..n]);
+                                if let Some(start_idx) = head_str.find("\"canonical_input_directories\"") {
+                                    let after_key = &head_str[start_idx..];
+                                    if let (Some(open_b), Some(close_b)) =
+                                        (after_key.find('['), after_key.find(']'))
+                                    {
+                                        if open_b < close_b {
+                                            let arr_slice = &after_key[open_b..=close_b];
+                                            if let Ok(parsed_dirs) =
+                                                serde_json::from_str::<Vec<String>>(arr_slice)
+                                            {
+                                                merge_if_overlapping(
+                                                    parsed_dirs,
+                                                    &entry_path,
+                                                    &mut dirs,
+                                                );
+                                            }
                                         }
                                     }
                                 }
@@ -1244,6 +1254,8 @@ fn main() -> Result<()> {
     let mut total_non_dups_skipped_already_in_target = 0usize;
     let mut total_bytes_reclaimed = 0u64;
     let mut json_updated_winners = 0usize;
+    let mut db_deleted_paths: Vec<String> = Vec::new();
+    let mut db_relocated_pairs: Vec<(String, String)> = Vec::new();
 
     for (g_idx, group) in report.duplicates.iter_mut().enumerate() {
         let n = group.files.len();
@@ -1498,6 +1510,7 @@ fn main() -> Result<()> {
                     }
                     match fs::remove_file(&dup_path) {
                         Ok(_) => {
+                            db_deleted_paths.push(dup_path_str.clone());
                             println!(
                                 "    ✗ DELETED (--target specified, symlink creation skipped): {:?}",
                                 dup_path_str
@@ -1620,6 +1633,8 @@ fn main() -> Result<()> {
                             total_winners_moved += 1;
                             total_bytes_moved += moved_bytes;
                             final_winner_path_str = dest_path_str.clone();
+                            db_relocated_pairs
+                                .push((winner_orig_path_str.clone(), dest_path_str.clone()));
 
                             for f_entry in &mut group.files {
                                 if *f_entry == winner_orig_path_str {
@@ -1722,6 +1737,7 @@ fn main() -> Result<()> {
                         }
                         match fs::remove_file(&dup_path) {
                             Ok(_) => {
+                                db_deleted_paths.push(dup_path_str.clone());
                                 println!(
                                     "    ✗ DELETED (same directory as retained file, no symlink needed): {:?}",
                                     dup_path_str
@@ -1798,6 +1814,7 @@ fn main() -> Result<()> {
                         let del_res = fs::remove_file(&dup_path);
                         match del_res {
                             Ok(_) => {
+                                db_deleted_paths.push(dup_path_str.clone());
                                 if symlink_path.symlink_metadata().is_ok() {
                                     let _ = fs::remove_file(&symlink_path);
                                 }
@@ -2044,6 +2061,10 @@ fn main() -> Result<()> {
                     Ok((moved_bytes, _elapsed, _cross_vol)) => {
                         total_non_dups_moved += 1;
                         total_bytes_moved += moved_bytes;
+                        db_relocated_pairs.push((
+                            non_dup_path.to_string_lossy().to_string(),
+                            dest_path.to_string_lossy().to_string(),
+                        ));
                     }
                     Err(e) => {
                         eprintln!(
@@ -2143,6 +2164,20 @@ fn main() -> Result<()> {
     );
     println!("================================================================================");
 
+    if !args.dry_run && (!db_deleted_paths.is_empty() || !db_relocated_pairs.is_empty()) {
+        if let Err(e) = sync_clean_mutations_to_cache_db(
+            &args.states_dir,
+            &db_deleted_paths,
+            &db_relocated_pairs,
+            verbose,
+        ) {
+            eprintln!(
+                "Warning: Failed to sync moved/deleted paths into {:?}/rusty_video_cache.db: {}",
+                args.states_dir, e
+            );
+        }
+    }
+
     if let Some(report_out_path) = &args.report_out {
         if verbose {
             eprintln!(
@@ -2156,6 +2191,229 @@ fn main() -> Result<()> {
         println!("Saved structured decision report to {:?}", report_out_path);
     }
 
+    Ok(())
+}
+
+#[cfg(unix)]
+fn clean_file_mtime_secs(meta: &fs::Metadata) -> i64 {
+    meta.mtime()
+}
+
+#[cfg(not(unix))]
+fn clean_file_mtime_secs(meta: &fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn clean_normalize_stem(input: &str) -> String {
+    let mut spaced = String::with_capacity(input.len() + 8);
+    let chars: Vec<char> = input.chars().collect();
+    for i in 0..chars.len() {
+        let c = chars[i];
+        if i > 0 {
+            let prev = chars[i - 1];
+            let next_is_lower = chars.get(i + 1).map(|nc| nc.is_lowercase()).unwrap_or(false);
+            if (prev.is_lowercase() && c.is_uppercase())
+                || (prev.is_uppercase() && c.is_uppercase() && next_is_lower)
+            {
+                spaced.push(' ');
+            }
+        }
+        if c.is_alphanumeric() {
+            for lc in c.to_lowercase() {
+                spaced.push(lc);
+            }
+        } else {
+            spaced.push(' ');
+        }
+    }
+    const NOISE: &[&str] = &[
+        "1080p", "720p", "2160p", "1440p", "4k", "480p", "360p", "240p", "x264", "x265", "h264",
+        "h265", "hevc", "avc", "aac", "ac3", "eac3", "mp3", "opus", "flac", "webrip", "web-dl",
+        "webdl", "bluray", "brrip", "dvdrip", "hdrip", "uhd", "60fps", "30fps",
+    ];
+    spaced
+        .split_whitespace()
+        .filter(|tok| !NOISE.contains(tok))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Archives deleted duplicate rows into `deleted_files_table` (exact `file_records` schema) before
+/// deleting from `file_records` + `pair_scores`, and relocates moved winners / Phase-2 non-dups inside
+/// `<states_dir>/rusty_video_cache.db` so cached dHashes carry over with zero re-probing.
+fn sync_clean_mutations_to_cache_db(
+    states_dir: &Path,
+    deleted_paths: &[String],
+    relocated_pairs: &[(String, String)],
+    verbose: bool,
+) -> Result<()> {
+    let db_path = states_dir.join("rusty_video_cache.db");
+    if !db_path.is_file() {
+        return Ok(());
+    }
+    let mut conn = rusqlite::Connection::open(&db_path)?;
+    conn.busy_timeout(std::time::Duration::from_secs(30))?;
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         CREATE TABLE IF NOT EXISTS deleted_files_table (
+             file_key TEXT PRIMARY KEY,
+             path TEXT NOT NULL,
+             file_stem TEXT NOT NULL,
+             normalized_stem TEXT NOT NULL,
+             detected_creator TEXT,
+             subject_title TEXT NOT NULL,
+             sequel_markers_json TEXT NOT NULL,
+             container_ext TEXT NOT NULL,
+             dev_id INTEGER NOT NULL,
+             inode INTEGER NOT NULL,
+             mtime_secs INTEGER NOT NULL,
+             size_in_bytes INTEGER NOT NULL,
+             runtime_exact_secs REAL NOT NULL,
+             runtime_in_seconds INTEGER NOT NULL,
+             video_height INTEGER NOT NULL,
+             video_width INTEGER NOT NULL,
+             video_codec TEXT NOT NULL,
+             audio_codec TEXT NOT NULL,
+             video_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+             audio_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+             bitrate_probed INTEGER NOT NULL DEFAULT 0,
+             blake3_sample_hash TEXT,
+             sparse_hashes BLOB NOT NULL,
+             prefix_1fps_hashes BLOB,
+             dense_1fps_hashes BLOB
+         );",
+    )?;
+
+    let tx = conn.transaction()?;
+    let mut archived_deleted = 0usize;
+    let mut relocated = 0usize;
+
+    for del_p in deleted_paths {
+        let mut candidate_keys = vec![del_p.clone()];
+        let dp = Path::new(del_p);
+        if let (Some(parent), Some(fname)) = (dp.parent(), dp.file_name()) {
+            if let Ok(can_p) = fs::canonicalize(parent) {
+                let c_str = can_p.join(fname).to_string_lossy().to_string();
+                if c_str != *del_p {
+                    candidate_keys.push(c_str);
+                }
+            }
+        }
+        for key_path in candidate_keys {
+            tx.execute(
+                "INSERT OR REPLACE INTO deleted_files_table
+                 SELECT * FROM file_records WHERE path = ?1",
+                rusqlite::params![key_path],
+            )?;
+            archived_deleted += tx.execute(
+                "DELETE FROM file_records WHERE path = ?1",
+                rusqlite::params![key_path],
+            )?;
+            let _ = tx.execute(
+                "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
+                rusqlite::params![key_path],
+            );
+        }
+    }
+
+    for (old_raw, new_raw) in relocated_pairs {
+        let new_p = Path::new(new_raw);
+        let Ok(meta) = fs::metadata(new_p) else {
+            continue;
+        };
+        let can_new = fs::canonicalize(new_p).unwrap_or_else(|_| new_p.to_path_buf());
+        let can_new_str = can_new.to_string_lossy().to_string();
+        let (dev, ino) = file_dev_inode(&can_new, &meta);
+        let size = meta.len();
+        let mtime = clean_file_mtime_secs(&meta);
+        let new_fkey = format!("{}|{}|{}", can_new_str, size, mtime);
+        let new_stem = can_new
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("video")
+            .to_string();
+        let new_norm_stem = clean_normalize_stem(&new_stem);
+        let new_ext = can_new
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+
+        let mut old_candidates = vec![old_raw.clone()];
+        let op = Path::new(old_raw);
+        if let (Some(parent), Some(fname)) = (op.parent(), op.file_name()) {
+            if let Ok(can_p) = fs::canonicalize(parent) {
+                let c_str = can_p.join(fname).to_string_lossy().to_string();
+                if c_str != *old_raw {
+                    old_candidates.push(c_str);
+                }
+            }
+        }
+
+        for old_cand in old_candidates {
+            let copied = tx.execute(
+                "INSERT OR REPLACE INTO file_records (
+                    file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                    sequel_markers_json, container_ext, dev_id, inode, mtime_secs, size_in_bytes,
+                    runtime_exact_secs, runtime_in_seconds, video_height, video_width, video_codec,
+                    audio_codec, video_bitrate_bps, audio_bitrate_bps, bitrate_probed,
+                    blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
+                 )
+                 SELECT ?1, ?2, ?3, ?4, detected_creator, subject_title,
+                        sequel_markers_json, ?5, ?6, ?7, ?8, ?9,
+                        runtime_exact_secs, runtime_in_seconds, video_height, video_width, video_codec,
+                        audio_codec, video_bitrate_bps, audio_bitrate_bps, bitrate_probed,
+                        blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
+                 FROM file_records
+                 WHERE path = ?10
+                 ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
+                 LIMIT 1",
+                rusqlite::params![
+                    new_fkey,
+                    can_new_str,
+                    new_stem,
+                    new_norm_stem,
+                    new_ext,
+                    dev as i64,
+                    ino as i64,
+                    mtime,
+                    size as i64,
+                    old_cand,
+                ],
+            )?;
+            if copied > 0 {
+                if old_cand != can_new_str {
+                    let _ = tx.execute(
+                        "DELETE FROM file_records WHERE path = ?1",
+                        rusqlite::params![old_cand],
+                    );
+                    let _ = tx.execute(
+                        "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
+                        rusqlite::params![old_cand],
+                    );
+                } else {
+                    let _ = tx.execute(
+                        "DELETE FROM file_records WHERE path = ?1 AND file_key != ?2",
+                        rusqlite::params![old_cand, new_fkey],
+                    );
+                }
+                relocated += 1;
+                break;
+            }
+        }
+    }
+
+    tx.commit()?;
+    if verbose && (archived_deleted > 0 || relocated > 0) {
+        eprintln!(
+            "[Verbose][SQLite Cache] Synced rusty_video_cache.db: relocated {} moved file(s), archived & deleted {} duplicate row(s) into deleted_files_table.",
+            relocated, archived_deleted
+        );
+    }
     Ok(())
 }
 
@@ -2314,6 +2572,133 @@ mod tests {
             found2.contains(&can_c),
             "dirC must be discovered via SQLite3 session_meta fallback"
         );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_clean_mutations_relocates_winners_and_archives_losers_to_deleted_files_table() {
+        let tmp = std::env::temp_dir().join(format!("rusty_clean_cache_sync_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let misc = tmp.join("misc");
+        let anchor = tmp.join("anchor");
+        let states = tmp.join(".states");
+        fs::create_dir_all(&misc).unwrap();
+        fs::create_dir_all(&anchor).unwrap();
+        fs::create_dir_all(&states).unwrap();
+
+        let src_winner = misc.join("SceneHQ_h265.mp4");
+        let dst_winner = anchor.join("SceneHQ_h265.mp4");
+        let loser_path = anchor.join("SceneOld.wmv");
+        fs::write(&src_winner, b"winner_video_bytes").unwrap();
+        fs::write(&loser_path, b"loser_video_bytes").unwrap();
+
+        let can_src = fs::canonicalize(&src_winner).unwrap().to_string_lossy().to_string();
+        let can_loser = fs::canonicalize(&loser_path).unwrap().to_string_lossy().to_string();
+
+        let db_path = states.join("rusty_video_cache.db");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE file_records (
+                    file_key TEXT PRIMARY KEY,
+                    path TEXT NOT NULL,
+                    file_stem TEXT NOT NULL,
+                    normalized_stem TEXT NOT NULL,
+                    detected_creator TEXT,
+                    subject_title TEXT NOT NULL,
+                    sequel_markers_json TEXT NOT NULL,
+                    container_ext TEXT NOT NULL,
+                    dev_id INTEGER NOT NULL,
+                    inode INTEGER NOT NULL,
+                    mtime_secs INTEGER NOT NULL,
+                    size_in_bytes INTEGER NOT NULL,
+                    runtime_exact_secs REAL NOT NULL,
+                    runtime_in_seconds INTEGER NOT NULL,
+                    video_height INTEGER NOT NULL,
+                    video_width INTEGER NOT NULL,
+                    video_codec TEXT NOT NULL,
+                    audio_codec TEXT NOT NULL,
+                    video_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+                    audio_bitrate_bps INTEGER NOT NULL DEFAULT 0,
+                    bitrate_probed INTEGER NOT NULL DEFAULT 0,
+                    blake3_sample_hash TEXT,
+                    sparse_hashes BLOB NOT NULL,
+                    prefix_1fps_hashes BLOB,
+                    dense_1fps_hashes BLOB
+                );
+                CREATE TABLE pair_scores (
+                    pair_key TEXT PRIMARY KEY,
+                    file1 TEXT NOT NULL,
+                    file2 TEXT NOT NULL
+                );",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO file_records VALUES (
+                    ?1, ?2, 'SceneHQ_h265', 'scene hq', 'studio', 'scene hq', '[]', 'mp4',
+                    1, 10, 100, 18, 60.0, 60, 1080, 1920, 'H265', 'AAC', 5000000, 192000, 1,
+                    'b3_win', X'0102030405060708', X'1112131415161718', X'2122232425262728'
+                )",
+                rusqlite::params![format!("{}|18|100", can_src), can_src],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO file_records VALUES (
+                    ?1, ?2, 'SceneOld', 'scene old', 'studio', 'scene old', '[]', 'wmv',
+                    1, 11, 100, 17, 60.0, 60, 720, 1280, 'WMV', 'MP3', 1500000, 128000, 1,
+                    'b3_lose', X'AABBCCDDEEFF0011', NULL, X'9988776655443322'
+                )",
+                rusqlite::params![format!("{}|17|100", can_loser), can_loser],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO pair_scores VALUES ('pk1', ?1, ?2)",
+                rusqlite::params![can_src, can_loser],
+            )
+            .unwrap();
+        }
+
+        // Simulate rusty_clean deleting loser and moving winner -> anchor
+        fs::remove_file(&loser_path).unwrap();
+        fs::rename(&src_winner, &dst_winner).unwrap();
+        let can_dst = fs::canonicalize(&dst_winner).unwrap().to_string_lossy().to_string();
+
+        sync_clean_mutations_to_cache_db(
+            &states,
+            std::slice::from_ref(&can_loser),
+            &[(can_src.clone(), can_dst.clone())],
+            false,
+        )
+        .unwrap();
+
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        let active_paths: Vec<(String, Vec<u8>)> = conn
+            .prepare("SELECT path, dense_1fps_hashes FROM file_records")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(active_paths.len(), 1);
+        assert_eq!(active_paths[0].0, can_dst);
+        assert_eq!(active_paths[0].1, vec![0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28]);
+
+        let deleted_archived: Vec<(String, Vec<u8>)> = conn
+            .prepare("SELECT path, dense_1fps_hashes FROM deleted_files_table")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(deleted_archived.len(), 1);
+        assert_eq!(deleted_archived[0].0, can_loser);
+        assert_eq!(deleted_archived[0].1, vec![0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22]);
+
+        let pairs_left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pair_scores", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(pairs_left, 0);
 
         let _ = fs::remove_dir_all(&tmp);
     }

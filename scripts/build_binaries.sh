@@ -22,6 +22,13 @@ DIST_DIR="${REPO_ROOT}/dist"
 
 export PATH="/opt/homebrew/bin:${HOME}/.cargo/bin:${PATH}"
 
+if [[ ! -w "${HOME}/Library/Caches" ]]; then
+    export ZIG_GLOBAL_CACHE_DIR="/tmp/rusty_zig_global_cache"
+    export ZIG_LOCAL_CACHE_DIR="/tmp/rusty_zig_local_cache"
+    export XDG_CACHE_HOME="/tmp/rusty_xdg_cache"
+    mkdir -p "${ZIG_GLOBAL_CACHE_DIR}" "${ZIG_LOCAL_CACHE_DIR}" "${XDG_CACHE_HOME}"
+fi
+
 usage() {
     cat <<EOF
 Usage:
