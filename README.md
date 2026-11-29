@@ -40,8 +40,6 @@
 
 #### 2. Download the source-code either by getting the tar.gz/zip or cloning the repo
 
-`git clone https://codeberg.org/krazykllh/rusty_dedup.git`
-
 #### 3. Place and configure `dedup_config.yaml` next to rusty_dedup and rusty_clean binaries. 
 
 #### 4. Verify config-test and verify FFMPEG & GPU Acceleration
