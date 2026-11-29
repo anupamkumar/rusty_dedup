@@ -91,9 +91,9 @@ struct Args {
     #[arg(long)]
     categories_log: Option<PathBuf>,
 
-    /// Directory where crash-recoverable SQLite3 WAL session databases (`rusty_session_{sessionid}.db`) and `creator_directory.json` are stored
-    #[arg(long, default_value = ".states")]
-    states_dir: PathBuf,
+    /// Directory where crash-recoverable SQLite3 WAL cache (`rusty_video_cache.db`) and `creator_directory.json` are stored (overrides `states_dir` in `dedup_config.yaml`)
+    #[arg(long)]
+    states_dir: Option<PathBuf>,
 
     /// Optional custom path for the persistent cross-session creator directory JSON file (defaults to `<states-dir>/creator_directory.json`)
     #[arg(long)]
@@ -1727,7 +1727,13 @@ fn main() -> Result<()> {
             .with_context(|| format!("Failed to read --record-moves JSON {:?}", moves_json_path))?;
         let specs: Vec<MoveRecordSpec> = serde_json::from_str(&raw)
             .with_context(|| format!("Failed to parse --record-moves JSON {:?}", moves_json_path))?;
-        let db_path = args.states_dir.join(UNIFIED_CACHE_DB_FILENAME);
+        let effective_states_dir = match args.states_dir {
+            Some(ref d) => d.clone(),
+            None => DedupConfig::load(args.dedup_config.as_deref())
+                .map(|(c, _)| c.states_dir)
+                .unwrap_or_else(|_| PathBuf::from(".states")),
+        };
+        let db_path = effective_states_dir.join(UNIFIED_CACHE_DB_FILENAME);
         if db_path.is_file() && !specs.is_empty() {
             let mut sdb = SessionDb::open_or_create(&db_path, "unified_cache", &[], false)?;
             let mut mutations = Vec::with_capacity(specs.len() * 2);
@@ -1866,21 +1872,24 @@ fn main() -> Result<()> {
 
     // Compute deterministic `session_id` for telemetry labeling, while storing all file & pair
     // caches inside the unified `<states_dir>/rusty_video_cache.db`!
+    let effective_states_dir = args
+        .states_dir
+        .clone()
+        .unwrap_or_else(|| dedup_cfg.states_dir.clone());
     let (session_id, canonical_input_dirs) = compute_session_id(&input_paths);
-    fs::create_dir_all(&args.states_dir).with_context(|| {
+    fs::create_dir_all(&effective_states_dir).with_context(|| {
         format!(
             "Failed to create session states directory {:?}",
-            args.states_dir
+            effective_states_dir
         )
     })?;
-    let db_path = args.states_dir.join(UNIFIED_CACHE_DB_FILENAME);
-    let legacy_json_state_path = args
-        .states_dir
+    let db_path = effective_states_dir.join(UNIFIED_CACHE_DB_FILENAME);
+    let legacy_json_state_path = effective_states_dir
         .join(format!(".rusty_temp_{}", session_id));
     let creator_dir_path = args
         .creator_dir_file
         .clone()
-        .unwrap_or_else(|| args.states_dir.join("creator_directory.json"));
+        .unwrap_or_else(|| effective_states_dir.join("creator_directory.json"));
 
     let mut creator_dir = CreatorDirectory::load(&creator_dir_path);
 
@@ -1893,7 +1902,7 @@ fn main() -> Result<()> {
 
     if !args.reset_session {
         let (migrated_dbs, imported_files, imported_pairs) =
-            session_db.migrate_and_remove_legacy_session_dbs(&args.states_dir)?;
+            session_db.migrate_and_remove_legacy_session_dbs(&effective_states_dir)?;
         if migrated_dbs > 0 {
             eprintln!(
                 "[Migration] Consolidated and removed {} legacy rusty_session_*.db file(s) into {:?} ({} file records, {} pair scores).",
@@ -2147,14 +2156,7 @@ fn main() -> Result<()> {
             let reader_db_path = db_path_for_readers.clone();
 
             let probe_chunk = |chunk: Vec<(PathBuf, u64, u64, u64, i64)>| -> Vec<VideoRecord> {
-                let reader_conn = SessionDb::open_or_create(
-                    &reader_db_path,
-                    &session_id,
-                    &canonical_input_dirs,
-                    false,
-                )
-                .ok()
-                .and_then(|s| s.open_readonly_handle().ok());
+                let reader_conn = SessionDb::open_reader_at_path(&reader_db_path).ok();
 
                 let mut out = Vec::with_capacity(chunk.len());
                 for (path, dev, ino, size, mtime) in chunk {
@@ -2653,8 +2655,13 @@ fn main() -> Result<()> {
         uf.union(u, v);
     }
 
-    let mut current_run_pair_keys: HashSet<String> =
-        pass1_eval.pass1_logged_pair_keys.into_iter().collect();
+    let want_categories_log = args.categories_log.is_some();
+    let mut current_run_pair_keys: HashSet<String> = if want_categories_log {
+        pass1_eval.pass1_logged_pair_keys.into_iter().collect()
+    } else {
+        HashSet::new()
+    };
+    let mut stage_b_categories_entries: Vec<PairEvaluationLog> = Vec::new();
 
     let ordered_candidate_pairs = pass1_eval.ordered_candidate_pairs;
     let total_pairs_to_eval = ordered_candidate_pairs.len();
@@ -2865,41 +2872,12 @@ fn main() -> Result<()> {
         let j = pair.idx2;
         let v1 = &records_arc[i];
         let v2 = &records_arc[j];
-        let key1 = v1.file_key();
-        let key2 = v2.file_key();
-        let pair_key = make_pair_key(&key1, &key2);
-        current_run_pair_keys.insert(pair_key.clone());
 
         if verbose {
             print_heavy_verbose_pair_header(pair_idx + 1, total_pairs_to_eval, &pair, v1, v2);
         }
 
-        // Recovery check against SQLite3 WAL `pair_scores`
-        if let Some(cached_eval) = session_db.get_pair_score(&pair_key)? {
-            recovered_pairs_count += 1;
-            telemetry
-                .funnel
-                .pass2_sqlite_recovered
-                .fetch_add(1, AtomicOrdering::Relaxed);
-            let is_dup = cached_eval.final_outcome == "Confirmed duplicate file pair";
-            if is_dup {
-                uf.union(i, j);
-                confirmed_pairs_count += 1;
-            }
-            if verbose {
-                eprintln!(
-                    "  [Verbose][Pass 2 ({}/{})][SQLITE RECOVERED] {} ({:.1}% via {})",
-                    pair_idx + 1,
-                    total_pairs_to_eval,
-                    cached_eval.final_outcome,
-                    cached_eval.confidence * 100.0,
-                    cached_eval.detection_method
-                );
-            }
-            continue;
-        }
-
-        // Transitive skip if already in same duplicate cluster
+        // Fast in-RAM transitive skip if already in same duplicate cluster (~2 ns)
         if uf.find(i) == uf.find(j) {
             telemetry
                 .funnel
@@ -2915,7 +2893,7 @@ fn main() -> Result<()> {
             continue;
         }
 
-        // Stage A: Exact byte-size + 192KB BLAKE3 match
+        // Stage A: Pure in-RAM Exact byte-size + 192KB BLAKE3 match (~5 ns)
         if v1.size_in_bytes == v2.size_in_bytes {
             if let (Some(h1), Some(h2)) = (&v1.blake3_sample_hash, &v2.blake3_sample_hash) {
                 if h1 == h2 {
@@ -2934,6 +2912,12 @@ fn main() -> Result<()> {
                         v1.file_stem,
                         v2.file_stem
                     );
+                    let key1 = v1.file_key();
+                    let key2 = v2.file_key();
+                    let pair_key = make_pair_key(&key1, &key2);
+                    if want_categories_log {
+                        current_run_pair_keys.insert(pair_key.clone());
+                    }
                     let eval_entry = PairEvaluationLog {
                         file1: v1.path.clone(),
                         file2: v2.path.clone(),
@@ -2954,7 +2938,8 @@ fn main() -> Result<()> {
             }
         }
 
-        // Stage B: 5-Keyframe Sparse Screening
+        // Stage B: Pure in-RAM 5-Keyframe Sparse Screening (~15 ns — runs BEFORE SQLite B-tree lookup
+        // and never bloats `pair_scores` with millions of rejected Stage-B rows!)
         if verbose {
             print_heavy_verbose_sparse_matrix(v1, v2, args.max_hamming_distance);
         }
@@ -2980,21 +2965,52 @@ fn main() -> Result<()> {
                     min_sparse_dist
                 );
             }
-            let eval_entry = PairEvaluationLog {
-                file1: v1.path.clone(),
-                file2: v2.path.clone(),
-                initial_category: pair.category.to_string(),
-                final_outcome: "Confirmed distinct file pair".to_string(),
-                confidence: 0.0,
-                matched_frames: 0,
-                compared_runtime_secs: v1.runtime_in_seconds.min(v2.runtime_in_seconds).max(1),
-                best_offset_secs: 0,
-                detection_method: "Sparse keyframe filter".to_string(),
-            };
-            db_writer.submit(DbWriteOp::UpsertPairScore {
-                pair_key,
-                log: eval_entry,
-            });
+            if want_categories_log {
+                stage_b_categories_entries.push(PairEvaluationLog {
+                    file1: v1.path.clone(),
+                    file2: v2.path.clone(),
+                    initial_category: pair.category.to_string(),
+                    final_outcome: "Confirmed distinct file pair".to_string(),
+                    confidence: 0.0,
+                    matched_frames: 0,
+                    compared_runtime_secs: v1.runtime_in_seconds.min(v2.runtime_in_seconds).max(1),
+                    best_offset_secs: 0,
+                    detection_method: "Sparse keyframe filter".to_string(),
+                });
+            }
+            continue;
+        }
+
+        // Only pairs surviving Stage B (~6% of candidates) touch SQLite `pair_scores`!
+        let key1 = v1.file_key();
+        let key2 = v2.file_key();
+        let pair_key = make_pair_key(&key1, &key2);
+        if want_categories_log {
+            current_run_pair_keys.insert(pair_key.clone());
+        }
+
+        // Recovery check against SQLite3 WAL `pair_scores` for expensive Stage C/D/E evaluations
+        if let Some(cached_eval) = session_db.get_pair_score(&pair_key)? {
+            recovered_pairs_count += 1;
+            telemetry
+                .funnel
+                .pass2_sqlite_recovered
+                .fetch_add(1, AtomicOrdering::Relaxed);
+            let is_dup = cached_eval.final_outcome == "Confirmed duplicate file pair";
+            if is_dup {
+                uf.union(i, j);
+                confirmed_pairs_count += 1;
+            }
+            if verbose {
+                eprintln!(
+                    "  [Verbose][Pass 2 ({}/{})][SQLITE RECOVERED] {} ({:.1}% via {})",
+                    pair_idx + 1,
+                    total_pairs_to_eval,
+                    cached_eval.final_outcome,
+                    cached_eval.confidence * 100.0,
+                    cached_eval.detection_method
+                );
+            }
             continue;
         }
 
@@ -3223,12 +3239,24 @@ fn main() -> Result<()> {
     telemetry.set_phase("output");
     db_writer.shutdown();
 
-    // Stream optional `--categories-log` directly from SQLite3 in constant RAM (scoped to current run pairs)
+    // Stream optional `--categories-log` directly from SQLite3 in constant RAM (scoped to current run pairs + in-RAM Stage B rejects)
     if let Some(cat_log_path) = &args.categories_log {
-        let exported = session_db
+        let mut exported = session_db
             .stream_categories_log_json_for_keys(cat_log_path, Some(&current_run_pair_keys))?;
+        if !stage_b_categories_entries.is_empty() {
+            let mut existing: Vec<PairEvaluationLog> = if exported > 0 {
+                let raw = fs::read_to_string(cat_log_path).unwrap_or_default();
+                serde_json::from_str(&raw).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            existing.append(&mut stage_b_categories_entries);
+            exported = existing.len();
+            let merged_json = serde_json::to_string_pretty(&existing)?;
+            fs::write(cat_log_path, merged_json)?;
+        }
         eprintln!(
-            "Streamed {} evaluated pair record(s) from SQLite3 WAL to {:?}.",
+            "Streamed {} evaluated pair record(s) to {:?}.",
             exported, cat_log_path
         );
     }
@@ -3332,6 +3360,11 @@ mod tests {
         .expect("dedup_config.yaml should exist");
         let cfg = DedupConfig::from_yaml_str(&content).expect("repo dedup_config.yaml should parse");
         assert_eq!(cfg.version, "1.0");
+        assert_eq!(
+            cfg.states_dir,
+            PathBuf::from("/Users/maildev/coding/rusty_scanner/.states")
+        );
+        assert_eq!(DedupConfig::default().states_dir, PathBuf::from(".states"));
         assert_eq!(cfg.ffmpeg.threads, Some(0));
         assert_eq!(cfg.ffmpeg.filter_threads, Some(0));
         assert!(cfg.ffmpeg.skip_audio);
@@ -4364,6 +4397,109 @@ telemetry:
         assert!(SessionDb::get_compact_file_record(&reader, &rec_b.file_key())
             .unwrap()
             .is_none());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn pair_scores_auto_prunes_legacy_stage_b_rows_and_uses_file1_file2_indexes() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "rusty_dedup_pair_idx_prune_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let db_path = tmp_dir.join("legacy_unindexed_pairs.db");
+
+        // 1. Seed a legacy unindexed `pair_scores` table containing both Stage-B noise and real Stage-D evaluations
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE pair_scores (
+                    pair_key TEXT PRIMARY KEY,
+                    file1 TEXT NOT NULL,
+                    file2 TEXT NOT NULL,
+                    initial_category TEXT NOT NULL,
+                    final_outcome TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    matched_frames INTEGER NOT NULL,
+                    compared_runtime_secs INTEGER NOT NULL,
+                    best_offset_secs INTEGER NOT NULL,
+                    detection_method TEXT NOT NULL
+                );
+                INSERT INTO pair_scores VALUES
+                    ('k_sparse_1', '/a.mp4', '/b.mp4', 'Weak', 'Confirmed distinct file pair', 0.0, 0, 60, 0, 'Sparse keyframe filter'),
+                    ('k_sparse_2', '/a.mp4', '/c.mp4', 'Weak', 'Confirmed distinct file pair', 0.0, 0, 60, 0, 'Sparse keyframe filter'),
+                    ('k_dense_dup', '/a.mp4', '/d.mp4', 'Strong', 'Confirmed duplicate file pair', 0.99, 59, 60, 0, '1-fps 9x8 dHash + sliding window (videotoolbox)'),
+                    ('k_dense_dist', '/x.mp4', '/y.mp4', 'Weak', 'Confirmed distinct file pair', 0.12, 7, 60, 0, '1-fps 9x8 dHash + sliding window (videotoolbox)');",
+            )
+            .unwrap();
+        }
+
+        // 2. Opening via `SessionDb::open_or_create` must table-swap prune `'Sparse keyframe filter'` BEFORE creating `idx_pair_scores_file1/2`!
+        let db = SessionDb::open_or_create(&db_path, "prune_test", &["/".to_string()], false)
+            .expect("open and migrate legacy unindexed pair_scores");
+        let (_, pair_count) = db.count_stats().unwrap();
+        assert_eq!(
+            pair_count, 2,
+            "Legacy 'Sparse keyframe filter' rows must be pruned automatically, keeping 2 Stage-D rows"
+        );
+        assert!(db.get_pair_score("k_sparse_1").unwrap().is_none());
+        assert!(db.get_pair_score("k_dense_dup").unwrap().is_some());
+
+        // 3. Verify Opt-3 PRAGMAs (`cache_size = -131072`, `temp_store = MEMORY`, `query_only = ON`)
+        //    and `EXPLAIN QUERY PLAN` using `idx_pair_scores_file1` / `idx_pair_scores_file2`
+        let reader = db.open_readonly_handle().unwrap();
+        let cache_sz: i64 = reader
+            .query_row("PRAGMA cache_size", [], |r| r.get(0))
+            .unwrap();
+        let temp_store_mode: i64 = reader
+            .query_row("PRAGMA temp_store", [], |r| r.get(0))
+            .unwrap();
+        let query_only_flag: i64 = reader
+            .query_row("PRAGMA query_only", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cache_sz, -131072, "Expected 128 MiB (-131072 KiB) cache_size");
+        assert_eq!(temp_store_mode, 2, "Expected temp_store = MEMORY (2)");
+        assert_eq!(query_only_flag, 1, "Expected query_only = ON (1) on reader handle");
+
+        let plan_f1: String = reader
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT pair_key FROM pair_scores WHERE file1 = ?1",
+                rusqlite::params!["/a.mp4"],
+                |r| r.get(3),
+            )
+            .unwrap();
+        let plan_f2: String = reader
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT pair_key FROM pair_scores WHERE file2 = ?1",
+                rusqlite::params!["/d.mp4"],
+                |r| r.get(3),
+            )
+            .unwrap();
+        assert!(
+            plan_f1.contains("idx_pair_scores_file1"),
+            "Expected idx_pair_scores_file1 in plan, got: {}",
+            plan_f1
+        );
+        assert!(
+            plan_f2.contains("idx_pair_scores_file2"),
+            "Expected idx_pair_scores_file2 in plan, got: {}",
+            plan_f2
+        );
+
+        // 4. Verify targeted primary-key point-lookup export in `stream_categories_log_json_for_keys`
+        let cat_path = tmp_dir.join("cat_subset.json");
+        let mut subset = HashSet::new();
+        subset.insert("k_dense_dup".to_string());
+        let exported = db
+            .stream_categories_log_json_for_keys(&cat_path, Some(&subset))
+            .unwrap();
+        assert_eq!(exported, 1);
+        let parsed: Vec<PairEvaluationLog> =
+            serde_json::from_str(&fs::read_to_string(&cat_path).unwrap()).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].file2, "/d.mp4");
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

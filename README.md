@@ -61,9 +61,16 @@ cd /path/to/rusty_dedup
 cargo build --release
 ```
 
-Compiled binaries are placed in:
+Compiled host binaries are placed in:
 - `target/release/rusty_dedup`
 - `target/release/rusty_clean`
+
+*(Optional)* To build standalone cross-platform release binaries (`macos-arm64`, `macos-x86_64`, `linux-x86_64`, `linux-arm64`, `windows-x86_64`, `windows-arm64`) with `SHA256SUMS.txt` into `dist/`:
+```bash
+./scripts/build_binaries.sh all
+# or build a single target:
+./scripts/build_binaries.sh macos arm64
+```
 
 #### 2. Verify FFmpeg & GPU Acceleration (`--config-test`)
 
@@ -105,10 +112,10 @@ Remove `--dry-run` when ready to execute on disk.
 
 ## How It Works (Architecture Overview)
 
-1. **Multi-Threaded Pipeline**: Per-volume Rayon `ffprobe_workers` sweep each physical drive in monotonic `(dev_id, inode)` order and stream records to a batched `sqlite-wal-writer` thread. A dedicated 3-thread `DecodePipeline` (`gpu-decode-worker`, `cpu-decode-worker`, `cpu-dhash-worker`) connects decoders to pure-Rust exact integer `8×9` block-average `dHash` over a bounded `sync_channel(16)`, while dedicated `pair-eval-pass1` and `pair-eval-pass2` threads evaluate pairs concurrently.
-2. **Multi-Stage Duplicate Detection Funnel**: Files are sorted by runtime for an $O(N \log N + K)$ sliding window (`±10s` or `±10%`). Pass 1 disentangles studio/creator prefixes via the persistent `.states/creator_directory.json` + TF-IDF discovery, enforces sequel-marker gates, and fast-paths high-confidence `Strong` pairs using 5 sparse keyframes. Remaining pairs pass through SQLite recovery → Union-Find transitive skip → Stage A (192 KB `BLAKE3`) → Stage B (5×5 sparse keyframe matrix) → Stage C (60-second `-t 60` early-exit) → Stage D (lazy full 1-fps decode cached in 2,000-entry LRUs + SQLite BLOBs) → Stage E (`[-10s..+10s]` sliding-window alignment, `>= 90%` confidence) + automatic creator alias learning.
-   > **Note on 1–3 Character Acronyms**: Automatic creator discovery intentionally ignores `< 4`-char or vowel-less tokens (e.g., `DBZ`, `HBO`, `BBC`) to keep junk folder names out of `creator_directory.json`. Videos with such prefixes are still accurately matched via Pass 2 visual dHash; you can also map them manually under `"alias_to_canonical"` in `.states/creator_directory.json`.
-3. **Weighted Resolution (`rusty_clean`)**: Scores every file in a duplicate group out of `9.0000` (`size_in_bytes`, `runtime_in_seconds`, `video_height`, `video_width`, `video_bitrate` weighted **2.0×**, `audio_bitrate` weighted **1.0×**, `video_codec`, `audio_codec`), retains the highest scorer, deletes losers, and either creates cross-directory symlinks or consolidates winners + non-duplicates from all scanned `input_directories` into `--target`.
+1. **Multi-Threaded Pipeline**: Per-volume Rayon `ffprobe_workers` sweep each physical drive in monotonic `(dev_id, inode)` order using lock-free read-only SQLite handles (`SQLITE_OPEN_READ_ONLY | SQLITE_OPEN_NO_MUTEX`, `1 GiB` shared `mmap_size`, `128 MiB` cache) with **3-tier self-healing cache lookups** (exact `file_key` → same-volume `(dev_id, inode, size, mtime)` → cross-volume `(size, 192 KiB BLAKE3)`), streaming mutations to a batched `sqlite-wal-writer` thread against the unified `<states_dir>/rusty_video_cache.db`. A dedicated 3-thread `DecodePipeline` (`gpu-decode-worker`, `cpu-decode-worker`, `cpu-dhash-worker`) connects decoders to pure-Rust exact integer `8×9` block-average `dHash` over a bounded `sync_channel(16)`, while dedicated `pair-evaluator-pass1` and `pair-evaluator-pass2` threads evaluate pairs concurrently.
+2. **Multi-Stage Duplicate Detection Funnel**: Files are sorted by runtime for an $O(N \log N + K)$ sliding window (`±10s` or `±10%`). Pass 1 disentangles studio/creator prefixes via `<states_dir>/creator_directory.json` + TF-IDF discovery, enforces sequel-marker gates, and fast-paths high-confidence `Strong` pairs using 5 sparse keyframes. Remaining pairs pass strictly in cost-escalating order through **pure-RAM gates first** — Union-Find transitive skip (`~2 ns`) → Stage A (`size + 192 KiB BLAKE3`, `~5 ns`) → Stage B (`5×5` sparse keyframe matrix, `~15 ns`, rejecting ~94–99% of pairs without touching SQLite) — and only Stage-B survivors query SQLite `pair_scores` recovery → Stage C (60-second `-t 60` early-exit) → Stage D (lazy full 1-fps decode cached in 2,000-entry LRUs + SQLite BLOBs) → Stage E (`[-10s..+10s]` sliding-window alignment, `>= 90%` confidence) + automatic creator alias learning.
+   > **Note on 1–3 Character Acronyms**: Automatic creator discovery intentionally ignores `< 4`-char or vowel-less tokens (e.g., `DBZ`, `HBO`, `BBC`) to keep junk folder names out of `creator_directory.json`. Videos with such prefixes are still accurately matched via Pass 2 visual dHash; you can also map them manually under `"alias_to_canonical"` in `<states_dir>/creator_directory.json`.
+3. **Weighted Resolution & Cache Synchronization (`rusty_clean`)**: Scores every file in a duplicate group out of `9.0000` (`size_in_bytes`, `runtime_in_seconds`, `video_height`, `video_width`, `video_bitrate` weighted **2.0×**, `audio_bitrate` weighted **1.0×**, `video_codec`, `audio_codec`), retains the highest scorer, deletes losers, and either creates cross-directory symlinks or consolidates winners + non-duplicates from all scanned `input_directories` into `--target` — then atomically syncs `rusty_video_cache.db` in `< 1 ms` (archiving deleted duplicates into `deleted_files_table`, pruning stale `pair_scores` via `idx_pair_scores_file1`/`file2`, and relocating moved paths).
 4. **3-Layer APM Telemetry**: Merges lock-free in-process Rust metrics (Layer 1) with unprivileged OS-kernel thread & child-process syscalls (Layer 2) and Host CPU/RAM/GPU syscalls (Layer 3) onto a single Prometheus `/metrics` endpoint.
 
 ### Deep-Dive Documentation
@@ -116,6 +123,8 @@ Remove `--dry-run` when ready to execute on disk.
 - **[docs/01_multithreaded_architecture.md](docs/01_multithreaded_architecture.md)** — Full thread inventory, memory/backpressure invariants, **Architecture Diagram**, and **High-Level Multi-Thread Sequence Diagram**.
 - **[docs/02_duplicate_detection_algorithm.md](docs/02_duplicate_detection_algorithm.md)** — Mathematical heuristics, funnel stages A–E, `rusty_clean` 2:1 bitrate scoring, **State-Machine Diagram**, and **Algorithm Sequence Diagram**.
 - **[docs/03_metrics_and_observability.md](docs/03_metrics_and_observability.md)** — Python harness internals, **Component & Architecture Diagrams**, **complete catalog of all 44 metric families** (meaning, rationale, insights), and PromQL recipes.
+- **[docs/glossary.md](docs/glossary.md)** — Unified multi-domain technical glossary (NLP, Multimedia & Perceptual Hashing, Algorithms & Storage Systems, Software Architecture, and complete SQLite WAL / Terminal / Prometheus / Web UI summary metrics dictionary) shared across `rusty_dedup`, `rusty_clean`, `rusty_scanner`, and `rusty_triage`.
+- **[release_1.0.2.md](release_1.0.2.md)** — `v1.0.2` release notes detailing SQLite3 storage-engine optimizations, benchmark results, `PRAGMA` tuning, and unified YAML `states_dir` configuration.
 
 ---
 
@@ -129,17 +138,19 @@ rusty_dedup [OPTIONS] <DIRECTORIES>...
 
 | Option | Default | Description & Usage Example |
 | :--- | :--- | :--- |
-| `<DIRECTORIES>...` | *(required unless `--config-test`)* | One or more directories scanned recursively (overlapping mounts deduplicated by `(dev, inode)`).<br>Example: `./target/release/rusty_dedup /Volumes/DriveA /Volumes/DriveB` |
+| `<DIRECTORIES>...` | *(required unless `--config-test`, `--inputs-from`, or `--record-moves`)* | One or more directories (scanned recursively; symlinks skipped and overlapping mounts deduplicated by `(dev, inode)`) and/or individual video file paths.<br>Example: `./target/release/rusty_dedup /Volumes/DriveA /Volumes/DriveB/clip.mp4` |
+| `--inputs-from <LIST_FILE>` | *(none)* | UTF-8 newline-delimited file of input directories and/or video file paths (avoids OS `ARG_MAX` limits on multi-thousand-file batches).<br>Example: `./target/release/rusty_dedup --inputs-from batch_inputs.txt -o duplicates.json` |
+| `--record-moves <MOVES_JSON>` | *(none)* | Fast (`< 5 ms`, no FFmpeg startup) SQLite cache maintenance mode: reads `[{"from": "...", "to": "..."}]` (or `"to": null` for archive-and-delete) and updates `rusty_video_cache.db`.<br>Example: `./target/release/rusty_dedup --record-moves moved_pairs.json` |
 | `--config-test` | `false` | Runs mandatory 2-step FFmpeg/FFprobe + live GPU `72×72 → 9×8` verification against `dedup_config.yaml` and exits.<br>Example: `./target/release/rusty_dedup --config-test` |
-| `-c, --dedup-config <PATH>` *(alias `--config`)* | `./dedup_config.yaml` | Path to YAML config for FFmpeg, GPU acceleration, and telemetry/Prometheus.<br>Example: `./target/release/rusty_dedup -c /etc/dedup_config.yaml /Volumes/Media` |
+| `-c, --dedup-config <PATH>` *(alias `--config`)* | `./dedup_config.yaml` | Path to YAML config for `states_dir`, FFmpeg, GPU acceleration, and telemetry/Prometheus.<br>Example: `./target/release/rusty_dedup -c /etc/dedup_config.yaml /Volumes/Media` |
 | `-v, --verbose` | `false` | Prints detailed file discovery, creator extraction, `ffprobe` bitrates, sparse 5×5 matrices, sliding-window offset tables, and WAL commits.<br>Example: `./target/release/rusty_dedup -v /Volumes/Media` |
 | `-o, --output <PATH>` | `duplicates.json` | Output JSON report path containing `input_directories` and confirmed duplicate groups with `video_bitrate_bps` / `audio_bitrate_bps`.<br>Example: `./target/release/rusty_dedup /Volumes/Media -o /tmp/dups.json` |
-| `--categories-log <PATH>` | *(none)* | Streams all evaluated pair verdicts from SQLite3 WAL to a JSON array in constant RAM.<br>Example: `./target/release/rusty_dedup /Volumes/Media --categories-log pairs_audit.json` |
-| `--states-dir <PATH>` | `.states` | Directory for crash-recoverable SQLite3 WAL databases (`rusty_session_{id}.db`) and `creator_directory.json` (put on local SSD/NVMe for best speed).<br>Example: `./target/release/rusty_dedup /Volumes/HDD --states-dir ~/dedup_states` |
+| `--categories-log <PATH>` | *(none)* | Exports all evaluated pair verdicts for the current run (primary-key point lookups from `pair_scores` + in-RAM Stage-B rejections) to JSON without bloating `rusty_video_cache.db`.<br>Example: `./target/release/rusty_dedup /Volumes/Media --categories-log pairs_audit.json` |
+| `--states-dir <PATH>` | *(from `dedup_config.yaml`, fallback `.states`)* | Directory for the unified persistent SQLite3 WAL cache (`rusty_video_cache.db`) and `creator_directory.json` (defaults to `/Users/maildev/coding/rusty_scanner/.states` in `dedup_config.yaml`).<br>Example: `./target/release/rusty_dedup /Volumes/HDD --states-dir ~/dedup_states` |
 | `--creator-dir-file <PATH>` | `<states-dir>/creator_directory.json` | Custom path for the cross-session learned Creator Directory JSON.<br>Example: `./target/release/rusty_dedup /Volumes/Media --creator-dir-file ~/creators.json` |
 | `--tfidf-creator-threshold <FLOAT>` | `0.15` | Minimum corpus document frequency (`0.0`–`1.0`) for a repeating filename prefix/suffix to be auto-learned as a creator/studio.<br>Example: `./target/release/rusty_dedup /Volumes/Media --tfidf-creator-threshold 0.20` |
 | `--checkpoint-interval-ms <MS>` | `2000` | Maximum milliseconds between batched SQLite3 WAL commits (also flushes every 500 mutations).<br>Example: `./target/release/rusty_dedup /Volumes/Media --checkpoint-interval-ms 5000` |
-| `--reset-session` | `false` | Deletes the existing `.states/rusty_session_{id}.db` for this directory set and rescans from scratch.<br>Example: `./target/release/rusty_dedup /Volumes/Media --reset-session` |
+| `--reset-session` | `false` | Clears cached records in `<states-dir>/rusty_video_cache.db` and rescans from scratch.<br>Example: `./target/release/rusty_dedup /Volumes/Media --reset-session` |
 | `--hdd-concurrency <N>` | `1` | Concurrent `ffprobe` workers per physical disk volume (`1` preserves strict sequential inode order on spinning HDDs; raise to `4`–`8` for NVMe SSDs).<br>Example: `./target/release/rusty_dedup /Volumes/NVMe --hdd-concurrency 4` |
 | `--max-hamming-distance <BITS>` | `6` | Maximum differing bits out of 64 for two `9×8` dHash frames to match (`6` = `90.6%` similarity).<br>Example: `./target/release/rusty_dedup /Volumes/Media --max-hamming-distance 8` |
 | `--min-confidence <FLOAT>` | `0.90` | Minimum fraction (`0.0`–`1.0`) of aligned 1-fps seconds that must match to confirm a duplicate.<br>Example: `./target/release/rusty_dedup /Volumes/Media --min-confidence 0.85` |
@@ -171,6 +182,7 @@ rusty_clean [OPTIONS] <DUPLICATES_JSON>
 | `--dry-run` | `false` | Simulates all scoring, deletions, moves, and symlinks without modifying a single file on disk.<br>Example: `./target/release/rusty_clean duplicates.json -t /Volumes/DriveA --dry-run` |
 | `-v, --verbose` | `false` | Prints timestamped per-file directory discovery, rename/copy diagnostics, and JSON update steps.<br>Example: `./target/release/rusty_clean duplicates.json -v --dry-run` |
 | `-o, --report-out <PATH>` | *(none)* | Saves the complete per-group scoring breakdown and action audit trail as JSON.<br>Example: `./target/release/rusty_clean duplicates.json --dry-run -o clean_audit.json` |
+| `--states-dir <PATH>` | *(from `decision_config.yaml` / `dedup_config.yaml`, fallback `.states`)* | Directory containing `rusty_video_cache.db` for atomic relocation of moved winners and archiving of deleted losers into `deleted_files_table`.<br>Example: `./target/release/rusty_clean duplicates.json -t /Volumes/Consolidated --states-dir ~/dedup_states` |
 
 ---
 

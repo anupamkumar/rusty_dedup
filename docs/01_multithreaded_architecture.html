@@ -195,7 +195,7 @@
 <li><strong>Bounded Memory via Backpressure &amp; LRU + SQLite3 BLOB Offload</strong>:
 <ul>
 <li>Raw <code>72×72</code> luma buffers move from decode workers to <code>cpu-dhash-worker</code> over <code>mpsc::sync_channel(16)</code> (<code>FRAME_CHANNEL_CAPACITY = 16</code>). If hashing ever falls behind decoding, decoders block naturally instead of growing RAM unboundedly.</li>
-<li>In-memory 1-fps hash vectors are capped by two <code>BoundedHashCache</code> LRUs (<code>HASH_LRU_CAPACITY = 2000</code> videos each for 60s prefixes and full dense hashes). Heavy vectors live as compact little-endian <code>u64</code> BLOBs (8 bytes/second of video) in <strong>SQLite3 WAL</strong> (<code>.states/rusty_session_{sessionid}.db</code>), keeping total RAM flat (~75–150 MB) even at 300K files.</li>
+<li>In-memory 1-fps hash vectors are capped by two <code>BoundedHashCache</code> LRUs (<code>HASH_LRU_CAPACITY = 2000</code> videos each for 60s prefixes and full dense hashes). Heavy vectors live as compact little-endian <code>u64</code> BLOBs (8 bytes/second of video) in <strong>SQLite3 WAL</strong> (<code>&lt;states_dir&gt;/rusty_video_cache.db</code>), keeping total RAM flat (~75–150 MB) even at 300K files.</li>
 </ul>
 </li>
 <li><strong>Lock-Free Zero-Allocation Observability</strong>:
@@ -259,7 +259,7 @@
 <td style="text-align:left"><code>DbWriteOp::Update*Hashes</code> → <code>db_tx</code>; <code>DecodeResult</code> → <code>result_tx</code></td>
 </tr>
 <tr>
-<td style="text-align:left"><code>pair-eval-pass1</code></td>
+<td style="text-align:left"><code>pair-evaluator-pass1</code></td>
 <td style="text-align:left"><code>pair_evaluator_pass1</code></td>
 <td style="text-align:left">1 (Pass 1c)</td>
 <td style="text-align:left"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span></span></span></span> runtime-sorted sliding window, pair categorization (<code>Strong</code>/<code>Weak</code>/<code>Potentially Distinct</code>), Pass-1 Strong fast-path &amp; conflicting-creator triage</td>
@@ -267,7 +267,7 @@
 <td style="text-align:left"><code>DbWriteOp::UpsertPairScore</code> → <code>db_tx</code>; returns prioritized <code>Vec&lt;CandidatePair&gt;</code> + Pass-1 confirmed edges</td>
 </tr>
 <tr>
-<td style="text-align:left"><code>pair-eval-pass2</code></td>
+<td style="text-align:left"><code>pair-evaluator-pass2</code></td>
 <td style="text-align:left"><code>pair_evaluator_pass2</code></td>
 <td style="text-align:left">1 (Pass 2)</td>
 <td style="text-align:left">Stage E sliding-window alignment (<code>[-10s..+10s]</code>), confidence scoring (<code>&gt;= 0.90</code>), automatic Creator Directory alias learning</td>
@@ -280,7 +280,7 @@
 <td style="text-align:left">1</td>
 <td style="text-align:left">Batches up to 500 mutations or every <code>--checkpoint-interval-ms</code> (default 2,000 ms) into atomic SQLite3 WAL transactions + <code>PRAGMA wal_checkpoint(TRUNCATE)</code> on shutdown</td>
 <td style="text-align:left"><code>db_rx</code> (<code>mpsc::channel&lt;DbWriteOp&gt;</code>)</td>
-<td style="text-align:left"><code>.states/rusty_session_{sessionid}.db</code> (WAL)</td>
+<td style="text-align:left"><code>&lt;states_dir&gt;/rusty_video_cache.db</code> (WAL)</td>
 </tr>
 <tr>
 <td style="text-align:left"><code>telemetry-reporter</code></td>
@@ -323,15 +323,15 @@
     end
 
     subgraph Evaluators[&quot;Dedicated Pair Evaluation Threads&quot;]
-        P1[&quot;pair-eval-pass1\nRuntime Sliding Window + Strong Fast-Path&quot;]
+        P1[&quot;pair-evaluator-pass1\nRuntime Sliding Window + Strong Fast-Path&quot;]
         CH_EVAL([&quot;Bounded sync_channel(16)\nPass2EvalJob&quot;])
-        P2[&quot;pair-eval-pass2\nStage E Alignment + Alias Learning&quot;]
+        P2[&quot;pair-evaluator-pass2\nStage E Alignment + Alias Learning&quot;]
     end
 
     subgraph Storage[&quot;Persistence &amp; Bounded Caches (src/db.rs)&quot;]
         LRU[&quot;BoundedHashCache\nPrefix LRU (2,000) + Dense LRU (2,000)&quot;]
         DBW[&quot;sqlite-wal-writer\nBatched &lt;=500 ops / 2000ms&quot;]
-        SQLITE[(&quot;SQLite3 WAL DB\n.states/rusty_session_{id}.db\nfile_records + pair_scores + BLOBs&quot;)]
+        SQLITE[(&quot;SQLite3 WAL DB\n&lt;states_dir&gt;/rusty_video_cache.db\nfile_records + deleted_files_table + pair_scores&quot;)]
     end
 
     subgraph Observability[&quot;Lock-Free APM Telemetry&quot;]
@@ -386,8 +386,8 @@
     participant GPU as gpu-decode-worker
     participant CPU as cpu-decode-worker
     participant DHash as cpu-dhash-worker
-    participant P1 as pair-eval-pass1
-    participant P2 as pair-eval-pass2
+    participant P1 as pair-evaluator-pass1
+    participant P2 as pair-evaluator-pass2
     participant WAL as sqlite-wal-writer
     participant DB as SQLite3 WAL DB
 
@@ -428,13 +428,13 @@
     end
 
     Note over Main,DB: Phase 1c — Dedicated Pass-1 Pair Categorizer
-    Main-&gt;&gt;P1: Spawn pair-eval-pass1 with Arc&lt;Vec&lt;VideoRecord&gt;&gt;
+    Main-&gt;&gt;P1: Spawn pair-evaluator-pass1 with Arc&lt;Vec&lt;VideoRecord&gt;&gt;
     P1-&gt;&gt;P1: Runtime-sorted sliding window -&gt; Categorize Strong / Weak / Distinct&lt;br/&gt;Verify Strong 5-keyframes (Fast-Path confirm / Conflict reject)
     P1-&gt;&gt;WAL: Send UpsertPairScore for Pass-1 resolved pairs
     P1--&gt;&gt;Main: Return prioritized CandidatePair list + Pass-1 confirmed edges
 
     Note over Main,DB: Phase 2 — Funnel Confirmation (Stages A-E) with Bounded LRU Caches
-    Main-&gt;&gt;P2: Spawn pair-eval-pass2 (eval_channel: sync_channel(16))
+    Main-&gt;&gt;P2: Spawn pair-evaluator-pass2 (eval_channel: sync_channel(16))
     loop Each CandidatePair (Strong-remaining -&gt; Weak -&gt; Potentially Distinct)
         Main-&gt;&gt;DB: Check cached pair_scores / Union-Find / Stage A BLAKE3 / Stage B Sparse Gate
         opt Needs Stage C (60s Prefix) or Stage D (Full 1-fps Dense) &amp; LRU/SQLite Miss
@@ -473,7 +473,7 @@
 <td style="text-align:left">~25–60 MB peak in-flight <code>72×72</code> luma buffers</td>
 </tr>
 <tr>
-<td style="text-align:left"><code>eval_channel</code> (<code>main</code> → <code>pair-eval-pass2</code>)</td>
+<td style="text-align:left"><code>eval_channel</code> (<code>main</code> → <code>pair-evaluator-pass2</code>)</td>
 <td style="text-align:left"><code>16</code> slots (<code>sync_channel(16)</code>)</td>
 <td style="text-align:left"><code>main</code> blocks briefly if Stage E alignment ever lags decoding (in practice Stage E takes ~0.2 ms/pair).</td>
 <td style="text-align:left">&lt; 5 MB</td>

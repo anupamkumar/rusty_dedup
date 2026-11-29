@@ -1,6 +1,6 @@
 use crate::telemetry::{TelemetryRegistry, ThreadRole};
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs::{self, File};
@@ -205,7 +205,21 @@ fn configure_wal_connection(conn: &Connection) -> Result<()> {
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA temp_store = MEMORY;
-         PRAGMA cache_size = -32000;",
+         PRAGMA cache_size = -131072;
+         PRAGMA mmap_size = 1073741824;
+         PRAGMA wal_autocheckpoint = 4000;
+         PRAGMA journal_size_limit = 67108864;",
+    )?;
+    Ok(())
+}
+
+fn configure_wal_reader_connection(conn: &Connection) -> Result<()> {
+    conn.busy_timeout(Duration::from_secs(30))?;
+    conn.execute_batch(
+        "PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -131072;
+         PRAGMA mmap_size = 1073741824;
+         PRAGMA query_only = ON;",
     )?;
     Ok(())
 }
@@ -286,6 +300,53 @@ fn init_schema(conn: &Connection) -> Result<()> {
         )?;
     }
 
+    // Before building secondary indexes on `pair_scores(file1)` / `pair_scores(file2)` for the
+    // first time on an existing DB, strip legacy Stage-B `'Sparse keyframe filter'` rows via fast
+    // table-swap so we never build +500 MiB of indexes over pure-RAM Stage-B rejections.
+    let has_pair_file1_idx: bool = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_pair_scores_file1' LIMIT 1",
+            [],
+            |_| Ok(true),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if !has_pair_file1_idx {
+        let has_sparse_rows: bool = conn
+            .query_row(
+                "SELECT 1 FROM pair_scores WHERE detection_method = 'Sparse keyframe filter' LIMIT 1",
+                [],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        if has_sparse_rows {
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE pair_scores_compact (
+                     pair_key TEXT PRIMARY KEY,
+                     file1 TEXT NOT NULL,
+                     file2 TEXT NOT NULL,
+                     initial_category TEXT NOT NULL,
+                     final_outcome TEXT NOT NULL,
+                     confidence REAL NOT NULL,
+                     matched_frames INTEGER NOT NULL,
+                     compared_runtime_secs INTEGER NOT NULL,
+                     best_offset_secs INTEGER NOT NULL,
+                     detection_method TEXT NOT NULL
+                 );
+                 INSERT INTO pair_scores_compact
+                     SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
+                            matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+                     FROM pair_scores
+                     WHERE detection_method != 'Sparse keyframe filter';
+                 DROP TABLE pair_scores;
+                 ALTER TABLE pair_scores_compact RENAME TO pair_scores;
+                 COMMIT;",
+            )?;
+        }
+    }
+
     // Identical-schema forensic archive table for deleted duplicate files + fast secondary indexes
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS deleted_files_table (
@@ -323,7 +384,11 @@ fn init_schema(conn: &Connection) -> Result<()> {
              ON file_records (size_in_bytes, blake3_sample_hash)
              WHERE blake3_sample_hash IS NOT NULL;
          CREATE INDEX IF NOT EXISTS idx_deleted_files_path
-             ON deleted_files_table (path);",
+             ON deleted_files_table (path);
+         CREATE INDEX IF NOT EXISTS idx_pair_scores_file1
+             ON pair_scores (file1);
+         CREATE INDEX IF NOT EXISTS idx_pair_scores_file2
+             ON pair_scores (file2);",
     )?;
 
     Ok(())
@@ -377,11 +442,19 @@ impl SessionDb {
         })
     }
 
-    pub fn open_readonly_handle(&self) -> Result<Connection> {
-        let conn = Connection::open(&self.db_path)
-            .with_context(|| format!("Failed to open SQLite3 reader handle {:?}", self.db_path))?;
-        configure_wal_connection(&conn)?;
+    pub fn open_reader_at_path(db_path: &Path) -> Result<Connection> {
+        let conn = Connection::open_with_flags(
+            db_path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .with_context(|| format!("Failed to open SQLite3 reader handle {:?}", db_path))?;
+        configure_wal_reader_connection(&conn)?;
         Ok(conn)
+    }
+
+    #[cfg(test)]
+    pub fn open_readonly_handle(&self) -> Result<Connection> {
+        Self::open_reader_at_path(&self.db_path)
     }
 
     pub fn count_stats(&self) -> Result<(usize, usize)> {
@@ -470,7 +543,8 @@ impl SessionDb {
             if let Ok(mut pstmt) = legacy_conn.prepare(
                 "SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
                         matched_frames, compared_runtime_secs, best_offset_secs, detection_method
-                 FROM pair_scores",
+                 FROM pair_scores
+                 WHERE detection_method != 'Sparse keyframe filter'",
             ) {
                 if let Ok(mapped) = pstmt.query_map([], |r| {
                     Ok((
@@ -540,19 +614,24 @@ impl SessionDb {
         for m in mutations {
             match m {
                 FileCacheMutation::ArchiveAndDelete { deleted_path } => {
-                    tx.execute(
+                    tx.prepare_cached(
                         "INSERT OR REPLACE INTO deleted_files_table
                          SELECT * FROM file_records WHERE path = ?1",
-                        params![deleted_path],
-                    )?;
-                    let removed = tx.execute(
-                        "DELETE FROM file_records WHERE path = ?1",
-                        params![deleted_path],
-                    )?;
-                    let _ = tx.execute(
-                        "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
-                        params![deleted_path],
-                    );
+                    )?
+                    .execute(params![deleted_path])?;
+                    let removed = tx
+                        .prepare_cached("DELETE FROM file_records WHERE path = ?1")?
+                        .execute(params![deleted_path])?;
+                    if let Ok(mut st1) =
+                        tx.prepare_cached("DELETE FROM pair_scores WHERE file1 = ?1")
+                    {
+                        let _ = st1.execute(params![deleted_path]);
+                    }
+                    if let Ok(mut st2) =
+                        tx.prepare_cached("DELETE FROM pair_scores WHERE file2 = ?1")
+                    {
+                        let _ = st2.execute(params![deleted_path]);
+                    }
                     deleted_count += removed;
                 }
                 FileCacheMutation::Relocate {
@@ -564,7 +643,7 @@ impl SessionDb {
                     new_mtime,
                 } => {
                     let existing: Option<(String, VideoRecord)> = tx
-                        .query_row(
+                        .prepare_cached(
                             "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
                                     sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
                                     size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
@@ -574,9 +653,8 @@ impl SessionDb {
                              WHERE path = ?1
                              ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
                              LIMIT 1",
-                            params![old_path],
-                            decode_full_file_record_row,
-                        )
+                        )?
+                        .query_row(params![old_path], decode_full_file_record_row)
                         .optional()?;
 
                     if let Some((old_key, mut rec)) = existing {
@@ -603,20 +681,28 @@ impl SessionDb {
                         let new_key = make_file_key(new_path, *new_size, *new_mtime);
                         upsert_file_record_tx(&tx, &new_key, &rec)?;
                         if old_key != new_key {
-                            let _ = tx.execute(
-                                "DELETE FROM file_records WHERE file_key = ?1",
-                                params![old_key],
-                            );
+                            if let Ok(mut st) =
+                                tx.prepare_cached("DELETE FROM file_records WHERE file_key = ?1")
+                            {
+                                let _ = st.execute(params![old_key]);
+                            }
                         }
                         if old_path != new_path {
-                            let _ = tx.execute(
-                                "DELETE FROM file_records WHERE path = ?1",
-                                params![old_path],
-                            );
-                            let _ = tx.execute(
-                                "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
-                                params![old_path],
-                            );
+                            if let Ok(mut st) =
+                                tx.prepare_cached("DELETE FROM file_records WHERE path = ?1")
+                            {
+                                let _ = st.execute(params![old_path]);
+                            }
+                            if let Ok(mut st1) =
+                                tx.prepare_cached("DELETE FROM pair_scores WHERE file1 = ?1")
+                            {
+                                let _ = st1.execute(params![old_path]);
+                            }
+                            if let Ok(mut st2) =
+                                tx.prepare_cached("DELETE FROM pair_scores WHERE file2 = ?1")
+                            {
+                                let _ = st2.execute(params![old_path]);
+                            }
                         }
                         relocated_count += 1;
                     }
@@ -667,13 +753,15 @@ impl SessionDb {
         conn: &Connection,
         file_key: &str,
     ) -> Result<Option<VideoRecord>> {
-        conn.query_row(
+        let mut stmt = conn.prepare_cached(
             "SELECT path, file_stem, normalized_stem, detected_creator, subject_title,
                     sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
                     size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
                     video_width, video_codec, audio_codec, video_bitrate_bps, audio_bitrate_bps,
                     bitrate_probed, blake3_sample_hash, sparse_hashes
              FROM file_records WHERE file_key = ?1",
+        )?;
+        stmt.query_row(
             params![file_key],
             |row| {
                 let sequel_json: String = row.get(5)?;
@@ -720,7 +808,7 @@ impl SessionDb {
         size_in_bytes: u64,
         mtime_secs: i64,
     ) -> Result<Option<(String, VideoRecord)>> {
-        conn.query_row(
+        let mut stmt = conn.prepare_cached(
             "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
                     sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
                     size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
@@ -730,6 +818,8 @@ impl SessionDb {
              WHERE dev_id = ?1 AND inode = ?2 AND size_in_bytes = ?3 AND mtime_secs = ?4
              ORDER BY bitrate_probed DESC
              LIMIT 1",
+        )?;
+        stmt.query_row(
             params![dev_id as i64, inode as i64, size_in_bytes as i64, mtime_secs],
             decode_compact_keyed_row,
         )
@@ -743,7 +833,7 @@ impl SessionDb {
         size_in_bytes: u64,
         blake3_sample_hash: &str,
     ) -> Result<Option<(String, VideoRecord)>> {
-        conn.query_row(
+        let mut stmt = conn.prepare_cached(
             "SELECT file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
                     sequel_markers_json, container_ext, dev_id, inode, mtime_secs,
                     size_in_bytes, runtime_exact_secs, runtime_in_seconds, video_height,
@@ -753,6 +843,8 @@ impl SessionDb {
              WHERE size_in_bytes = ?1 AND blake3_sample_hash = ?2
              ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
              LIMIT 1",
+        )?;
+        stmt.query_row(
             params![size_in_bytes as i64, blake3_sample_hash],
             decode_compact_keyed_row,
         )
@@ -761,56 +853,48 @@ impl SessionDb {
     }
 
     pub fn load_prefix_hashes(&self, file_key: &str) -> Result<Option<Vec<u64>>> {
-        let blob: Option<Option<Vec<u8>>> = self
+        let mut stmt = self
             .conn
-            .query_row(
-                "SELECT prefix_1fps_hashes FROM file_records WHERE file_key = ?1",
-                params![file_key],
-                |r| r.get(0),
-            )
-            .optional()?;
+            .prepare_cached("SELECT prefix_1fps_hashes FROM file_records WHERE file_key = ?1")?;
+        let blob: Option<Option<Vec<u8>>> =
+            stmt.query_row(params![file_key], |r| r.get(0)).optional()?;
         Ok(blob.flatten().map(|b| decode_u64_blob(&b)))
     }
 
     pub fn load_dense_hashes(&self, file_key: &str) -> Result<Option<Vec<u64>>> {
-        let blob: Option<Option<Vec<u8>>> = self
+        let mut stmt = self
             .conn
-            .query_row(
-                "SELECT dense_1fps_hashes FROM file_records WHERE file_key = ?1",
-                params![file_key],
-                |r| r.get(0),
-            )
-            .optional()?;
+            .prepare_cached("SELECT dense_1fps_hashes FROM file_records WHERE file_key = ?1")?;
+        let blob: Option<Option<Vec<u8>>> =
+            stmt.query_row(params![file_key], |r| r.get(0)).optional()?;
         Ok(blob.flatten().map(|b| decode_u64_blob(&b)))
     }
 
     pub fn get_pair_score(&self, pair_key: &str) -> Result<Option<PairEvaluationLog>> {
-        self.conn
-            .query_row(
-                "SELECT file1, file2, initial_category, final_outcome, confidence,
-                        matched_frames, compared_runtime_secs, best_offset_secs, detection_method
-                 FROM pair_scores WHERE pair_key = ?1",
-                params![pair_key],
-                |r| {
-                    Ok(PairEvaluationLog {
-                        file1: r.get(0)?,
-                        file2: r.get(1)?,
-                        initial_category: r.get(2)?,
-                        final_outcome: r.get(3)?,
-                        confidence: r.get(4)?,
-                        matched_frames: r.get::<_, i64>(5)? as usize,
-                        compared_runtime_secs: r.get::<_, i64>(6)? as u64,
-                        best_offset_secs: r.get(7)?,
-                        detection_method: r.get(8)?,
-                    })
-                },
-            )
-            .optional()
-            .map_err(Into::into)
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT file1, file2, initial_category, final_outcome, confidence,
+                    matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+             FROM pair_scores WHERE pair_key = ?1",
+        )?;
+        stmt.query_row(params![pair_key], |r| {
+            Ok(PairEvaluationLog {
+                file1: r.get(0)?,
+                file2: r.get(1)?,
+                initial_category: r.get(2)?,
+                final_outcome: r.get(3)?,
+                confidence: r.get(4)?,
+                matched_frames: r.get::<_, i64>(5)? as usize,
+                compared_runtime_secs: r.get::<_, i64>(6)? as u64,
+                best_offset_secs: r.get(7)?,
+                detection_method: r.get(8)?,
+            })
+        })
+        .optional()
+        .map_err(Into::into)
     }
 
     /// Streams rows from `pair_scores` directly to a JSON array file using constant RAM.
-    /// When `allowed_pair_keys` is `Some`, exports only pairs evaluated/touched in the current run.
+    /// When `allowed_pair_keys` is `Some`, queries via primary-key point lookups instead of a full table scan.
     #[cfg(test)]
     pub fn stream_categories_log_json(&self, out_path: &Path) -> Result<usize> {
         self.stream_categories_log_json_for_keys(out_path, None)
@@ -826,41 +910,66 @@ impl SessionDb {
         let mut writer = BufWriter::new(file);
         writer.write_all(b"[\n")?;
 
-        let mut stmt = self.conn.prepare(
-            "SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
-                    matched_frames, compared_runtime_secs, best_offset_secs, detection_method
-             FROM pair_scores ORDER BY pair_key ASC",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                PairEvaluationLog {
-                    file1: r.get(1)?,
-                    file2: r.get(2)?,
-                    initial_category: r.get(3)?,
-                    final_outcome: r.get(4)?,
-                    confidence: r.get(5)?,
-                    matched_frames: r.get::<_, i64>(6)? as usize,
-                    compared_runtime_secs: r.get::<_, i64>(7)? as u64,
-                    best_offset_secs: r.get(8)?,
-                    detection_method: r.get(9)?,
-                },
-            ))
-        })?;
-
         let mut count = 0usize;
-        for row in rows {
-            let (pkey, entry) = row?;
-            if let Some(allowed) = allowed_pair_keys {
-                if !allowed.contains(&pkey) {
-                    continue;
+        if let Some(allowed) = allowed_pair_keys {
+            let mut sorted_keys: Vec<&String> = allowed.iter().collect();
+            sorted_keys.sort_unstable();
+            let mut stmt = self.conn.prepare_cached(
+                "SELECT file1, file2, initial_category, final_outcome, confidence,
+                        matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+                 FROM pair_scores WHERE pair_key = ?1",
+            )?;
+            for pkey in sorted_keys {
+                let entry_opt: Option<PairEvaluationLog> = stmt
+                    .query_row(params![pkey], |r| {
+                        Ok(PairEvaluationLog {
+                            file1: r.get(0)?,
+                            file2: r.get(1)?,
+                            initial_category: r.get(2)?,
+                            final_outcome: r.get(3)?,
+                            confidence: r.get(4)?,
+                            matched_frames: r.get::<_, i64>(5)? as usize,
+                            compared_runtime_secs: r.get::<_, i64>(6)? as u64,
+                            best_offset_secs: r.get(7)?,
+                            detection_method: r.get(8)?,
+                        })
+                    })
+                    .optional()?;
+                if let Some(entry) = entry_opt {
+                    if count > 0 {
+                        writer.write_all(b",\n")?;
+                    }
+                    serde_json::to_writer_pretty(&mut writer, &entry)?;
+                    count += 1;
                 }
             }
-            if count > 0 {
-                writer.write_all(b",\n")?;
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT file1, file2, initial_category, final_outcome, confidence,
+                        matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+                 FROM pair_scores ORDER BY pair_key ASC",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok(PairEvaluationLog {
+                    file1: r.get(0)?,
+                    file2: r.get(1)?,
+                    initial_category: r.get(2)?,
+                    final_outcome: r.get(3)?,
+                    confidence: r.get(4)?,
+                    matched_frames: r.get::<_, i64>(5)? as usize,
+                    compared_runtime_secs: r.get::<_, i64>(6)? as u64,
+                    best_offset_secs: r.get(7)?,
+                    detection_method: r.get(8)?,
+                })
+            })?;
+            for row in rows {
+                let entry = row?;
+                if count > 0 {
+                    writer.write_all(b",\n")?;
+                }
+                serde_json::to_writer_pretty(&mut writer, &entry)?;
+                count += 1;
             }
-            serde_json::to_writer_pretty(&mut writer, &entry)?;
-            count += 1;
         }
         writer.write_all(b"\n]\n")?;
         writer.flush()?;
@@ -1121,7 +1230,10 @@ impl AsyncDbWriter {
                                 total_committed += n;
                             }
                             let cp_t0 = Instant::now();
-                            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                            let _ = conn.execute_batch(
+                                "PRAGMA optimize;
+                                 PRAGMA wal_checkpoint(TRUNCATE);",
+                            );
                             telemetry.record_thread_busy(ThreadRole::SqliteWalWriter, cp_t0.elapsed());
                             if verbose {
                                 eprintln!(
@@ -1195,7 +1307,10 @@ impl AsyncDbWriter {
                                 telemetry.record_thread_job(ThreadRole::SqliteWalWriter, dt);
                                 telemetry.record_sqlite_commit(n, dt);
                             }
-                            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+                            let _ = conn.execute_batch(
+                                "PRAGMA optimize;
+                                 PRAGMA wal_checkpoint(TRUNCATE);",
+                            );
                             break;
                         }
                     }
@@ -1253,14 +1368,21 @@ impl AsyncDbWriter {
                     }
                     let u_res = upsert_file_record_tx(&tx, &target_file_key, &record);
                     if u_res.is_ok() && remove_source && source_file_key != target_file_key {
-                        let _ = tx.execute(
-                            "DELETE FROM file_records WHERE file_key = ?1",
-                            params![source_file_key],
-                        );
-                        let _ = tx.execute(
-                            "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
-                            params![old_path],
-                        );
+                        if let Ok(mut st) =
+                            tx.prepare_cached("DELETE FROM file_records WHERE file_key = ?1")
+                        {
+                            let _ = st.execute(params![source_file_key]);
+                        }
+                        if let Ok(mut st1) =
+                            tx.prepare_cached("DELETE FROM pair_scores WHERE file1 = ?1")
+                        {
+                            let _ = st1.execute(params![old_path]);
+                        }
+                        if let Ok(mut st2) =
+                            tx.prepare_cached("DELETE FROM pair_scores WHERE file2 = ?1")
+                        {
+                            let _ = st2.execute(params![old_path]);
+                        }
                     }
                     u_res
                 }

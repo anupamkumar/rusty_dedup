@@ -1,4 +1,6 @@
 version: 1.0
+# Shared persistent SQLite3 WAL cache directory (`rusty_video_cache.db`) when `--states-dir` is omitted.
+states_dir: /Users/maildev/coding/rusty_scanner/.states
 attributes:
   size_in_bytes: lower is better
   runtime_in_seconds: higher is better

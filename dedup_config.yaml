@@ -1,4 +1,11 @@
 version: 1.0
+
+# Default directory for the unified persistent SQLite3 WAL cache (`rusty_video_cache.db`)
+# and `creator_directory.json` when `--states-dir` is not explicitly passed on the CLI.
+# Pointing this to the shared `rusty_scanner/.states` directory ensures standalone `rusty_dedup`,
+# `rusty_clean`, and `rusty_scanner` runs all share one unified dHash & metadata cache.
+states_dir: /Users/maildev/coding/rusty_scanner/.states
+
 ffmpeg:
   # Decode worker threads passed to FFmpeg (`-threads`).
   # 0 = automatic multi-threading; set to `none` or `null` to use FFmpeg's default.

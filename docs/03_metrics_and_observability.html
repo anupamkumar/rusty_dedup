@@ -582,7 +582,7 @@ The harness sets <code>RUSTY_DEDUP_HARNESS_ACTIVE=1</code> and <code>RUSTY_DEDUP
 <tr>
 <td style="text-align:left"><code>rusty_dedup_sqlite_file_bytes</code> (<code>gauge</code>)</td>
 <td style="text-align:left"><code>kind</code> (<code>db</code>, <code>wal</code>)</td>
-<td style="text-align:left">On-disk size in bytes of <code>rusty_session_{id}.db</code> and its <code>-wal</code> journal file.</td>
+<td style="text-align:left">On-disk size in bytes of <code>&lt;states_dir&gt;/rusty_video_cache.db</code> and its <code>-wal</code> journal file.</td>
 <td style="text-align:left">Monitors state store growth and WAL checkpoint health.</td>
 <td style="text-align:left">Ensures <code>-wal</code> does not grow unboundedly and drops to <code>0</code> after clean <code>PRAGMA wal_checkpoint(TRUNCATE)</code>.</td>
 </tr>

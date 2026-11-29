@@ -121,7 +121,8 @@ build_one() {
     for bin_name in rusty_dedup rusty_clean; do
         local src_bin="${REPO_ROOT}/target/${rust_triple}/release/${bin_name}${ext}"
         local dst_bin="${DIST_DIR}/${bin_name}-${platform}-${arch}${ext}"
-        cp -f "${src_bin}" "${dst_bin}"
+        rm -f "${dst_bin}"
+        cp "${src_bin}" "${dst_bin}"
         if [[ -z "${ext}" ]]; then
             chmod +x "${dst_bin}"
         fi

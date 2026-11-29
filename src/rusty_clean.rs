@@ -50,9 +50,9 @@ struct Args {
     #[arg(short = 'o', long = "report-out")]
     report_out: Option<PathBuf>,
 
-    /// Directory containing `rusty_video_cache.db` so moved winners/non-dups are relocated and deleted losers are archived into `deleted_files_table`
-    #[arg(long = "states-dir", default_value = ".states")]
-    states_dir: PathBuf,
+    /// Directory containing `rusty_video_cache.db` (overrides `states_dir` in `decision_config.yaml` / `dedup_config.yaml`)
+    #[arg(long = "states-dir")]
+    states_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +112,7 @@ pub const AUDIO_BITRATE_WEIGHT: f64 = 1.0;
 #[derive(Debug, Clone)]
 pub struct DecisionConfig {
     pub version: String,
+    pub states_dir: Option<PathBuf>,
     pub size_in_bytes: Direction,
     pub runtime_in_seconds: Direction,
     pub video_height: Direction,
@@ -188,6 +189,7 @@ impl DecisionConfig {
     /// Parses both flat shorthand YAML (`video_codec: 11 # av1=11, h265=10...`) and nested map YAML (`video_codec:\n  max_score: 11\n  scores:\n    AV1: 11`)
     pub fn from_yaml_str(content: &str) -> Result<Self> {
         let mut version = "1.0".to_string();
+        let mut states_dir: Option<PathBuf> = None;
         let mut size_dir = Direction::LowerIsBetter;
         let mut runtime_dir = Direction::HigherIsBetter;
         let mut height_dir = Direction::HigherIsBetter;
@@ -274,6 +276,11 @@ impl DecisionConfig {
                 Section::Root => {
                     if key == "version" && !val.is_empty() {
                         version = val.to_string();
+                    } else if key == "states_dir"
+                        && !val.is_empty()
+                        && !matches!(val.to_lowercase().as_str(), "none" | "null" | "~")
+                    {
+                        states_dir = Some(expand_tilde_path(val));
                     } else if key == "attributes" {
                         section = Section::Attributes;
                     }
@@ -370,6 +377,7 @@ impl DecisionConfig {
 
         Ok(DecisionConfig {
             version,
+            states_dir,
             size_in_bytes: size_dir,
             runtime_in_seconds: runtime_dir,
             video_height: height_dir,
@@ -2165,15 +2173,19 @@ fn main() -> Result<()> {
     println!("================================================================================");
 
     if !args.dry_run && (!db_deleted_paths.is_empty() || !db_relocated_pairs.is_empty()) {
+        let effective_states_dir = resolve_effective_states_dir(
+            args.states_dir.as_deref(),
+            config.states_dir.as_deref(),
+        );
         if let Err(e) = sync_clean_mutations_to_cache_db(
-            &args.states_dir,
+            &effective_states_dir,
             &db_deleted_paths,
             &db_relocated_pairs,
             verbose,
         ) {
             eprintln!(
                 "Warning: Failed to sync moved/deleted paths into {:?}/rusty_video_cache.db: {}",
-                args.states_dir, e
+                effective_states_dir, e
             );
         }
     }
@@ -2242,6 +2254,86 @@ fn clean_normalize_stem(input: &str) -> String {
         .join(" ")
 }
 
+fn expand_tilde_path(raw: &str) -> PathBuf {
+    if let Some(rest) = raw.strip_prefix("~/") {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home).join(rest);
+        }
+    }
+    PathBuf::from(raw)
+}
+
+fn parse_states_dir_from_dedup_yaml(content: &str) -> Option<PathBuf> {
+    for raw_line in content.lines() {
+        let code_part = match raw_line.find('#') {
+            Some(idx) => &raw_line[..idx],
+            None => raw_line,
+        };
+        let trimmed = code_part.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let indent = code_part.chars().take_while(|c| c.is_whitespace()).count();
+        if indent > 0 {
+            continue;
+        }
+        if let Some(colon_idx) = trimmed.find(':') {
+            let key = trimmed[..colon_idx]
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            let val = trimmed[colon_idx + 1..]
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            if key == "states_dir"
+                && !val.is_empty()
+                && !matches!(val.to_lowercase().as_str(), "none" | "null" | "~")
+            {
+                return Some(expand_tilde_path(val));
+            }
+        }
+    }
+    None
+}
+
+/// Resolves `--states-dir` precedence for `rusty_clean`:
+/// 1. Explicit CLI `--states-dir <DIR>`
+/// 2. `states_dir:` in `decision_config.yaml`
+/// 3. `states_dir:` in `./dedup_config.yaml` or `<exe_dir>/dedup_config.yaml`
+/// 4. Built-in fallback `.states`
+fn resolve_effective_states_dir(
+    cli_states_dir: Option<&Path>,
+    decision_states_dir: Option<&Path>,
+) -> PathBuf {
+    if let Some(d) = cli_states_dir {
+        return d.to_path_buf();
+    }
+    if let Some(d) = decision_states_dir {
+        return d.to_path_buf();
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("dedup_config.yaml"));
+    }
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let exe_cfg = exe_dir.join("dedup_config.yaml");
+            if !candidates.contains(&exe_cfg) {
+                candidates.push(exe_cfg);
+            }
+        }
+    }
+    for cand in candidates {
+        if let Ok(content) = fs::read_to_string(&cand) {
+            if let Some(p) = parse_states_dir_from_dedup_yaml(&content) {
+                return p;
+            }
+        }
+    }
+    PathBuf::from(".states")
+}
+
 /// Archives deleted duplicate rows into `deleted_files_table` (exact `file_records` schema) before
 /// deleting from `file_records` + `pair_scores`, and relocates moved winners / Phase-2 non-dups inside
 /// `<states_dir>/rusty_video_cache.db` so cached dHashes carry over with zero re-probing.
@@ -2255,10 +2347,24 @@ fn sync_clean_mutations_to_cache_db(
     if !db_path.is_file() {
         return Ok(());
     }
+    let sync_t0 = Instant::now();
+    println!(
+        "Syncing {} deleted and {} moved file record(s) with {:?}...",
+        deleted_paths.len(),
+        relocated_pairs.len(),
+        db_path
+    );
+
     let mut conn = rusqlite::Connection::open(&db_path)?;
     conn.busy_timeout(std::time::Duration::from_secs(30))?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -131072;
+         PRAGMA mmap_size = 1073741824;
+         PRAGMA wal_autocheckpoint = 4000;
+         PRAGMA journal_size_limit = 67108864;
          CREATE TABLE IF NOT EXISTS deleted_files_table (
              file_key TEXT PRIMARY KEY,
              path TEXT NOT NULL,
@@ -2288,6 +2394,65 @@ fn sync_clean_mutations_to_cache_db(
          );",
     )?;
 
+    // Ensure `pair_scores(file1)` and `pair_scores(file2)` indexes exist (pruning legacy
+    // `'Sparse keyframe filter'` rows first if migrating an older unindexed DB).
+    let has_pair_scores_table: bool = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pair_scores' LIMIT 1",
+            [],
+            |_| Ok(true),
+        )
+        .unwrap_or(false);
+    if has_pair_scores_table {
+        let has_file1_idx: bool = conn
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_pair_scores_file1' LIMIT 1",
+                [],
+                |_| Ok(true),
+            )
+            .unwrap_or(false);
+        if !has_file1_idx {
+            let has_sparse: bool = conn
+                .query_row(
+                    "SELECT 1 FROM pair_scores WHERE detection_method = 'Sparse keyframe filter' LIMIT 1",
+                    [],
+                    |_| Ok(true),
+                )
+                .unwrap_or(false);
+            if has_sparse {
+                conn.execute_batch(
+                    "BEGIN;
+                     CREATE TABLE pair_scores_compact (
+                         pair_key TEXT PRIMARY KEY,
+                         file1 TEXT NOT NULL,
+                         file2 TEXT NOT NULL,
+                         initial_category TEXT NOT NULL,
+                         final_outcome TEXT NOT NULL,
+                         confidence REAL NOT NULL,
+                         matched_frames INTEGER NOT NULL,
+                         compared_runtime_secs INTEGER NOT NULL,
+                         best_offset_secs INTEGER NOT NULL,
+                         detection_method TEXT NOT NULL
+                     );
+                     INSERT INTO pair_scores_compact
+                         SELECT pair_key, file1, file2, initial_category, final_outcome, confidence,
+                                matched_frames, compared_runtime_secs, best_offset_secs, detection_method
+                         FROM pair_scores
+                         WHERE detection_method != 'Sparse keyframe filter';
+                     DROP TABLE pair_scores;
+                     ALTER TABLE pair_scores_compact RENAME TO pair_scores;
+                     COMMIT;",
+                )?;
+            }
+        }
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_pair_scores_file1 ON pair_scores (file1);
+             CREATE INDEX IF NOT EXISTS idx_pair_scores_file2 ON pair_scores (file2);
+             CREATE INDEX IF NOT EXISTS idx_file_records_path ON file_records (path);
+             CREATE INDEX IF NOT EXISTS idx_deleted_files_path ON deleted_files_table (path);",
+        )?;
+    }
+
     let tx = conn.transaction()?;
     let mut archived_deleted = 0usize;
     let mut relocated = 0usize;
@@ -2304,19 +2469,26 @@ fn sync_clean_mutations_to_cache_db(
             }
         }
         for key_path in candidate_keys {
-            tx.execute(
+            tx.prepare_cached(
                 "INSERT OR REPLACE INTO deleted_files_table
                  SELECT * FROM file_records WHERE path = ?1",
-                rusqlite::params![key_path],
-            )?;
-            archived_deleted += tx.execute(
-                "DELETE FROM file_records WHERE path = ?1",
-                rusqlite::params![key_path],
-            )?;
-            let _ = tx.execute(
-                "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
-                rusqlite::params![key_path],
-            );
+            )?
+            .execute(rusqlite::params![key_path])?;
+            archived_deleted += tx
+                .prepare_cached("DELETE FROM file_records WHERE path = ?1")?
+                .execute(rusqlite::params![key_path])?;
+            if has_pair_scores_table {
+                if let Ok(mut st1) =
+                    tx.prepare_cached("DELETE FROM pair_scores WHERE file1 = ?1")
+                {
+                    let _ = st1.execute(rusqlite::params![key_path]);
+                }
+                if let Ok(mut st2) =
+                    tx.prepare_cached("DELETE FROM pair_scores WHERE file2 = ?1")
+                {
+                    let _ = st2.execute(rusqlite::params![key_path]);
+                }
+            }
         }
     }
 
@@ -2355,24 +2527,26 @@ fn sync_clean_mutations_to_cache_db(
         }
 
         for old_cand in old_candidates {
-            let copied = tx.execute(
-                "INSERT OR REPLACE INTO file_records (
-                    file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
-                    sequel_markers_json, container_ext, dev_id, inode, mtime_secs, size_in_bytes,
-                    runtime_exact_secs, runtime_in_seconds, video_height, video_width, video_codec,
-                    audio_codec, video_bitrate_bps, audio_bitrate_bps, bitrate_probed,
-                    blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
-                 )
-                 SELECT ?1, ?2, ?3, ?4, detected_creator, subject_title,
-                        sequel_markers_json, ?5, ?6, ?7, ?8, ?9,
+            let copied = tx
+                .prepare_cached(
+                    "INSERT OR REPLACE INTO file_records (
+                        file_key, path, file_stem, normalized_stem, detected_creator, subject_title,
+                        sequel_markers_json, container_ext, dev_id, inode, mtime_secs, size_in_bytes,
                         runtime_exact_secs, runtime_in_seconds, video_height, video_width, video_codec,
                         audio_codec, video_bitrate_bps, audio_bitrate_bps, bitrate_probed,
                         blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
-                 FROM file_records
-                 WHERE path = ?10
-                 ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
-                 LIMIT 1",
-                rusqlite::params![
+                     )
+                     SELECT ?1, ?2, ?3, ?4, detected_creator, subject_title,
+                            sequel_markers_json, ?5, ?6, ?7, ?8, ?9,
+                            runtime_exact_secs, runtime_in_seconds, video_height, video_width, video_codec,
+                            audio_codec, video_bitrate_bps, audio_bitrate_bps, bitrate_probed,
+                            blake3_sample_hash, sparse_hashes, prefix_1fps_hashes, dense_1fps_hashes
+                     FROM file_records
+                     WHERE path = ?10
+                     ORDER BY bitrate_probed DESC, length(COALESCE(dense_1fps_hashes, X'')) DESC
+                     LIMIT 1",
+                )?
+                .execute(rusqlite::params![
                     new_fkey,
                     can_new_str,
                     new_stem,
@@ -2383,23 +2557,30 @@ fn sync_clean_mutations_to_cache_db(
                     mtime,
                     size as i64,
                     old_cand,
-                ],
-            )?;
+                ])?;
             if copied > 0 {
                 if old_cand != can_new_str {
-                    let _ = tx.execute(
-                        "DELETE FROM file_records WHERE path = ?1",
-                        rusqlite::params![old_cand],
-                    );
-                    let _ = tx.execute(
-                        "DELETE FROM pair_scores WHERE file1 = ?1 OR file2 = ?1",
-                        rusqlite::params![old_cand],
-                    );
-                } else {
-                    let _ = tx.execute(
-                        "DELETE FROM file_records WHERE path = ?1 AND file_key != ?2",
-                        rusqlite::params![old_cand, new_fkey],
-                    );
+                    if let Ok(mut st) =
+                        tx.prepare_cached("DELETE FROM file_records WHERE path = ?1")
+                    {
+                        let _ = st.execute(rusqlite::params![old_cand]);
+                    }
+                    if has_pair_scores_table {
+                        if let Ok(mut st1) =
+                            tx.prepare_cached("DELETE FROM pair_scores WHERE file1 = ?1")
+                        {
+                            let _ = st1.execute(rusqlite::params![old_cand]);
+                        }
+                        if let Ok(mut st2) =
+                            tx.prepare_cached("DELETE FROM pair_scores WHERE file2 = ?1")
+                        {
+                            let _ = st2.execute(rusqlite::params![old_cand]);
+                        }
+                    }
+                } else if let Ok(mut st) = tx.prepare_cached(
+                    "DELETE FROM file_records WHERE path = ?1 AND file_key != ?2",
+                ) {
+                    let _ = st.execute(rusqlite::params![old_cand, new_fkey]);
                 }
                 relocated += 1;
                 break;
@@ -2408,10 +2589,20 @@ fn sync_clean_mutations_to_cache_db(
     }
 
     tx.commit()?;
-    if verbose && (archived_deleted > 0 || relocated > 0) {
+    let _ = conn.execute_batch(
+        "PRAGMA optimize;
+         PRAGMA wal_checkpoint(PASSIVE);",
+    );
+    println!(
+        "Synced rusty_video_cache.db in {:.2?}: relocated {} moved file(s), archived & deleted {} duplicate row(s).",
+        sync_t0.elapsed(),
+        relocated,
+        archived_deleted
+    );
+    if verbose {
         eprintln!(
-            "[Verbose][SQLite Cache] Synced rusty_video_cache.db: relocated {} moved file(s), archived & deleted {} duplicate row(s) into deleted_files_table.",
-            relocated, archived_deleted
+            "[Verbose][SQLite Cache] Completed WAL transaction in {:.2?}.",
+            sync_t0.elapsed()
         );
     }
     Ok(())
@@ -2428,6 +2619,18 @@ mod tests {
         )
         .expect("decision_config.yaml should exist");
         let cfg = DecisionConfig::from_yaml_str(&content).expect("decision_config.yaml should parse");
+        assert_eq!(
+            cfg.states_dir,
+            Some(PathBuf::from("/Users/maildev/coding/rusty_scanner/.states"))
+        );
+        assert_eq!(
+            resolve_effective_states_dir(Some(Path::new("/tmp/cli_override")), cfg.states_dir.as_deref()),
+            PathBuf::from("/tmp/cli_override")
+        );
+        assert_eq!(
+            resolve_effective_states_dir(None, cfg.states_dir.as_deref()),
+            PathBuf::from("/Users/maildev/coding/rusty_scanner/.states")
+        );
         assert_eq!(cfg.video_bitrate, Direction::HigherIsBetter);
         assert_eq!(cfg.audio_bitrate, Direction::HigherIsBetter);
         assert!((cfg.video_bitrate_weight - 2.0).abs() < 1e-9);

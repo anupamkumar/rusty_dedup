@@ -308,6 +308,7 @@ impl Default for TelemetryConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DedupConfig {
     pub version: String,
+    pub states_dir: PathBuf,
     pub ffmpeg: FfmpegConfig,
     pub telemetry: TelemetryConfig,
 }
@@ -316,6 +317,7 @@ impl Default for DedupConfig {
     fn default() -> Self {
         Self {
             version: "1.0".to_string(),
+            states_dir: PathBuf::from(".states"),
             ffmpeg: FfmpegConfig::default(),
             telemetry: TelemetryConfig::default(),
         }
@@ -363,7 +365,16 @@ impl DedupConfig {
     }
 
     fn parse_optional_path(val: &str) -> Option<PathBuf> {
-        Self::parse_optional_string(val).map(PathBuf::from)
+        Self::parse_optional_string(val).map(|s| Self::expand_tilde(&s))
+    }
+
+    fn expand_tilde(raw: &str) -> PathBuf {
+        if let Some(rest) = raw.strip_prefix("~/") {
+            if let Ok(home) = std::env::var("HOME") {
+                return PathBuf::from(home).join(rest);
+            }
+        }
+        PathBuf::from(raw)
     }
 
     fn parse_backend(token: &str, field: &str) -> Result<HwBackend> {
@@ -505,6 +516,11 @@ impl DedupConfig {
             match section {
                 Section::Root => match key {
                     "version" if !val.is_empty() => cfg.version = val.to_string(),
+                    "states_dir" => {
+                        if let Some(p) = Self::parse_optional_path(val) {
+                            cfg.states_dir = p;
+                        }
+                    }
                     "ffmpeg" => {
                         ffmpeg_indent = indent;
                         section = Section::Ffmpeg;

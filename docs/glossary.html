@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="script-src https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js 'sha256-+5Ao7qkZaFPawC6usW2DjNNXSBZ2O+eQchDnM9AkGkw=';">
+  <title>glossary</title>
+  <style id="theme-css">
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background-color: #ffffff; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+                   'Helvetica Neue', Arial, sans-serif;
+      font-size: 16px;
+      max-width: 960px; /* matches GitHub / VS Code markdown preview width */
+      margin: 0 auto;
+      padding: 46px 30px 4rem; /* as much room as Typora (GitHub theme): 30px at the sides, 30px + 16px above the first heading */
+      line-height: 1.5;
+      word-wrap: break-word;
+      color: #24292e;
+      background-color: #ffffff;
+    }
+    /* Block shapes (sizes, weights, spacing, borders, indents, line heights) follow GitHub (github-markdown-css 5.8.1); colors stay the theme's.
+       Horizontal rules are half as thick as GitHub's.
+       Paragraphs, quotes, lists, definition lists, tables, code blocks, details, diagrams and display math have no top margin and 16px below, as on GitHub,
+       so a block right after something without a margin (a tight list item's text, a summary, a table cell) does not get extra room. */
+    #preview-content > :first-child { margin-top: 0 !important; }
+    #preview-content > :last-child { margin-bottom: 0 !important; }
+    h1 { font-size: 2em; border-bottom: 1px solid #e1e4e8; padding-bottom: 0.3em; }
+    h2 { font-size: 1.5em; border-bottom: 1px solid #e1e4e8; padding-bottom: 0.3em; }
+    h3 { font-size: 1.25em; }
+    h4 { font-size: 1em; }
+    h5 { font-size: 0.875em; }
+    h6 { font-size: 0.85em; }
+    h1, h2, h3, h4, h5, h6 { margin-top: 24px; margin-bottom: 16px; font-weight: 600; line-height: 1.25; }
+    p { margin: 0 0 16px; }
+    /* Paragraphs inside list items have no margin; lists whose items are separated by blank lines (loose lists) get paragraph spacing. */
+    li > p { margin: 0; }
+    ul.list-loose > li > p, ol.list-loose > li > p { margin: 1em 0; }
+    ul.list-loose > li:first-child > p:first-child, ol.list-loose > li:first-child > p:first-child { margin-top: 0; }
+    ul.list-loose > li:last-child > p:last-child, ol.list-loose > li:last-child > p:last-child { margin-bottom: 0; }
+    ul, ol { margin: 0 0 16px; padding-left: 2em; }
+    ul ul, ul ol, ol ul, ol ol { margin: 0; }
+    ol ol, ul ol { list-style-type: lower-roman; }
+    ul ul ol, ul ol ol, ol ul ol, ol ol ol { list-style-type: lower-alpha; }
+    /* A list numbered by its type attribute (a raw ol with type="a" etc.) keeps that style, over the nesting rules above (same as GitHub). */
+    ol[type] { list-style-type: revert-layer; }
+    li + li { margin-top: 0.25em; }
+    b, strong { font-weight: 600; }
+    a { color: #0366d6; text-decoration: none; }
+    /* VS Code puts its own stylesheet in every webview. In current versions it sits in a layer, so only values the theme
+       leaves unset show through (a quote background, the kbd color, the underline of code in links); in older versions
+       without the layer its a:hover and a code also win. These rules set the values themselves; exported pages look the
+       same either way. */
+    a:hover { color: #0366d6; text-decoration: underline; }
+    /* An anchor without a link target (raw <a name>) reads as body text, as on GitHub; links in diagrams keep their own look. */
+    a:not([href]):not(:where(svg *)) { color: inherit; text-decoration: none; }
+    a:visited { color: #6f42c1; }
+    code, tt {
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      font-size: 0.85em;
+      white-space: break-spaces;
+      color: #24292e;
+      background: #f6f8fa;
+      padding: 0.2em 0.4em;
+      border-radius: 6px;
+    }
+    /* The code block carries the code font size and line height, so the line pitch is the code size x 1.45 as on GitHub.
+       Long words are not broken (word-wrap is reset here instead of inheriting the body's break-word), as on GitHub. */
+    pre {
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      font-size: 0.85em;
+      line-height: 1.45;
+      word-wrap: normal;
+      margin: 0 0 16px;
+      border-radius: 6px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+    h1 code, h2 code, h3 code, h4 code, h5 code, h6 code,
+    h1 tt, h2 tt, h3 tt, h4 tt, h5 tt, h6 tt { padding: 0 0.2em; font-size: inherit; }
+    pre code { background: none; padding: 0; font-size: inherit; color: inherit; white-space: inherit; }
+    /* A tt in a code block drops only the background and padding; it keeps the inline size and white-space, as on GitHub. */
+    pre tt { background: none; padding: 0; color: inherit; }
+    del code { text-decoration: inherit; }
+    code br, tt br { display: none; }
+    a code, a tt { color: #24292e; text-decoration: none; }
+    samp { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 0.85em; }
+    /* With source lines, a code block is wrapped in a div ending in a line marker that stops margin collapsing,
+       so the wrapper takes the code block's margin (with the specificity of a bare div, so first and last child rules still win). */
+    div:where([data-source-line]:not([class])) { margin: 0 0 16px; }
+    div:where([data-source-line]:not([class])) > pre { margin: 0; }
+    kbd {
+      display: inline-block;
+      padding: 4px;
+      font: 11px 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      line-height: 10px;
+      vertical-align: middle;
+      color: inherit;
+      background-color: #f6f8fa;
+      border: 1px solid #e1e4e8;
+      border-radius: 6px;
+      box-shadow: inset 0 -1px 0 #e1e4e8;
+    }
+    /* No left and right margins, so that align="center" keeps its auto margins.
+       CJK text breaks only where words break (keep-all), so a wide table keeps its width and scrolls instead of
+       narrowing to the screen one character per line (a deliberate exception to GitHub). */
+    table { border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; margin-top: 0; margin-bottom: 16px; font-variant: tabular-nums; word-break: keep-all; }
+    th, td { border: 1px solid #dfe2e5; padding: 6px 13px; }
+    /* Header cells without an align attribute are left-aligned like the cells below them (GitHub centers them); align attributes still apply. */
+    th:not([align]) { text-align: left; }
+    td > :last-child { margin-bottom: 0; }
+    th { background: #eaecef; font-weight: 600; }
+    /* Stripes count only body rows with body cells, so the row after the header row is always white, even in an HTML
+       table whose header row is not in a <thead> (GitHub counts the header row there; a deliberate exception to GitHub).
+       Rows in <thead> and <tfoot> are not striped. */
+    tbody > tr:nth-child(even of :has(> td)) { background: #f6f8fa; }
+    blockquote {
+      border-left: 0.25em solid #dfe2e5;
+      margin: 0 0 16px;
+      padding: 0 1em;
+      color: #6a737d;
+      background: none;
+    }
+    blockquote > :first-child { margin-top: 0; }
+    blockquote > :last-child { margin-bottom: 0; }
+    
+    .markdown-alert {
+      padding: 0.5em 1em;
+      margin: 0 0 16px;
+      border-left: 0.25em solid #0969da;
+      color: inherit;
+    }
+    .markdown-alert > :first-child { margin-top: 0; }
+    .markdown-alert > :last-child { margin-bottom: 0; }
+    .markdown-alert-title {
+      display: flex;
+      align-items: center;
+      font-weight: 500;
+      line-height: 1;
+      margin-bottom: 1em;
+    }
+    .markdown-alert-title .octicon {
+      margin-right: 0.5em;
+      fill: currentColor;
+      overflow: visible;
+      vertical-align: text-bottom;
+    }
+    .markdown-alert-note { border-left-color: #0969da; }
+    .markdown-alert-note > .markdown-alert-title { color: #0969da; }
+    .markdown-alert-tip { border-left-color: #1a7f37; }
+    .markdown-alert-tip > .markdown-alert-title { color: #1a7f37; }
+    .markdown-alert-important { border-left-color: #8250df; }
+    .markdown-alert-important > .markdown-alert-title { color: #8250df; }
+    .markdown-alert-warning { border-left-color: #9a6700; }
+    .markdown-alert-warning > .markdown-alert-title { color: #9a6700; }
+    .markdown-alert-caution { border-left-color: #d1242f; }
+    .markdown-alert-caution > .markdown-alert-title { color: #d1242f; }
+    hr { height: 0.125em; padding: 0; border: none; background-color: #e1e4e8; margin: 24px 0; overflow: hidden; }
+    details { margin: 0 0 16px; }
+    details summary { cursor: pointer; }
+    summary h1, summary h2, summary h3, summary h4, summary h5, summary h6 { display: inline-block; }
+    summary h1, summary h2 { padding-bottom: 0; border-bottom: 0; }
+    small { font-size: 90%; }
+    /* Superscripts and subscripts do not raise the line, as on GitHub (footnote references are superscripts too). */
+    sub, sup { font-size: 75%; line-height: 0; position: relative; vertical-align: baseline; }
+    sub { bottom: -0.25em; }
+    sup { top: -0.5em; }
+    dl { padding: 0; margin: 0 0 16px; }
+    dl dt { padding: 0; margin-top: 1em; font-size: 1em; font-style: italic; font-weight: 600; }
+    dl dd { padding: 0 1em; margin: 0 0 1em; }
+    /* Form controls take the body font, so the checkbox's em margins are body ems, and drop the browser's own margins, as on GitHub. */
+    input { font: inherit; margin: 0; }
+    /* Task list checkboxes hang in the bullet's place; the space after the checkbox stays, as on GitHub.
+       The checkbox keeps the browser's own size (13px square). */
+    .task-list-item { list-style-type: none; }
+    .task-list-item-checkbox { margin: 0 0.2em 0.25em -1.4em; vertical-align: middle; }
+    /* Footnotes: the section is 12px text below a 1px line. */
+    section.footnotes { font-size: 12px; color: #6a737d; border-top: 1px solid #e1e4e8; }
+    .footnotes ol { padding-left: 16px; }
+    .footnotes ol ul { display: inline-block; padding-left: 16px; margin-top: 16px; }
+    .footnotes-list { margin: 0; }
+    .footnote-item::marker { color: #0366d6; }
+    /* The definition a reference jumps to gets a frame and the body text color, as on GitHub: :target in an
+       exported page, .footnote-target in the preview (the webview script marks it; the webview never sets :target). */
+    .footnote-item { position: relative; }
+    .footnote-item:is(:target, .footnote-target)::before { position: absolute; inset: -8px -8px -8px -24px; pointer-events: none; content: ""; border: 2px solid #0366d6; border-radius: 6px; }
+    .footnote-item:is(:target, .footnote-target) { color: #24292e; }
+    /* Footnote paragraphs and the paragraphs of loose lists in them are spaced by the body size (16px), not the 12px text. */
+    .footnote-item > p, .footnote-item ul.list-loose > li > p, .footnote-item ol.list-loose > li > p { margin: 16px 0; }
+    img { max-width: 100%; height: auto; box-sizing: content-box; border-style: none; }
+    img[align=right] { padding-left: 20px; }
+    img[align=left] { padding-right: 20px; }
+    .plantuml-diagram { margin: 0 0 16px; text-align: left; width: fit-content; }
+    .plantuml-diagram svg { height: auto; }
+    .mermaid-diagram { margin: 0 0 16px; text-align: left; width: fit-content; }
+    .mermaid-diagram pre.mermaid { visibility: hidden; overflow: visible; border: none; margin: 0; padding: 0; font-size: inherit; line-height: inherit; }
+    .mermaid-diagram svg { visibility: visible; height: auto; }
+    .mermaid-error { visibility: visible; color: #d32f2f; border-left: 3px solid #d32f2f; padding: 0.5em; white-space: pre-wrap; font-size: 0.85em; }
+    .d2-diagram { margin: 0 0 16px; text-align: left; }
+    .d2-diagram pre.d2 { margin: 0; }
+    .d2-diagram svg { height: auto; }
+    .d2-error { color: #d32f2f; border-left: 3px solid #d32f2f; padding: 0.5em; white-space: pre-wrap; font-size: 0.85em; }
+    .katex { color: inherit; }
+    .katex-display { margin: 1em 0; overflow-x: auto; overflow-y: hidden; }
+    .katex-block { margin: 0 0 16px; }
+    .katex-block > .katex-display { margin: 0; }
+    body.preview { margin: 0; max-width: none; padding: 46px 30px 1em; }
+    /* Scrollbars in the preview take the theme's colors (a thumb of the text color at 30%), not the VS Code color theme's,
+       which VS Code's webview stylesheet sets on html. The page's own scrollbar has a track of the page background: a clear
+       one would show the editor behind the webview, not the page. Boxes inside inherit a clear track from body, so each box
+       shows its own background. VS Code versions too old for scrollbar-color keep their own scrollbars. Exported pages keep
+       the browser's own scrollbars. */
+    html:has(> body.preview) { scrollbar-color: color-mix(in srgb, #24292e 30%, transparent) #ffffff; }
+    body.preview { scrollbar-color: color-mix(in srgb, #24292e 30%, transparent) transparent; }
+    /* In print (PDF export, or printing an exported HTML file) the page margin takes the place of the room above the document. */
+    @media print { body { padding-top: 0; } }
+    .hljs { background: #f6f8fa; color: #24292e; }
+    .hljs-comment, .hljs-prolog, .hljs-doctype, .hljs-cdata { color: #6a737d; font-style: italic; }
+    .hljs-keyword, .hljs-selector-tag { color: #d73a49; }
+    .hljs-string, .hljs-doctag { color: #032f62; }
+    .hljs-number, .hljs-literal { color: #005cc5; }
+    .hljs-attr, .hljs-attribute { color: #005cc5; }
+    .hljs-name, .hljs-tag, .hljs-selector-id, .hljs-selector-class { color: #22863a; }
+    .hljs-title, .hljs-section, .hljs-function { color: #6f42c1; font-weight: bold; }
+    .hljs-built_in, .hljs-type { color: #e36209; }
+    .hljs-symbol, .hljs-bullet, .hljs-link { color: #0366d6; }
+    .hljs-meta { color: #e36209; }
+    .hljs-addition { background: #e6ffed; color: #22863a; }
+    .hljs-deletion { background: #ffeef0; color: #b31d28; }
+    .hljs-strong { font-weight: bold; }
+    .hljs-emphasis { font-style: italic; }
+    #toc-sidebar { background-color: #ffffff; color: #24292e; }
+    #toc-sidebar::before { background-color: #e1e4e8; }
+    #toc-sidebar .toc-toggle { color: #24292e; }
+    #toc-sidebar a { color: #0366d6; }
+    #toc-sidebar a:hover { background: #f6f8fa; }
+    #toc-sidebar a.active { color: #0366d6; border-left-color: #0366d6; }
+    #nav-toolbar button { color: #24292e; }
+    #nav-toolbar button:hover, #nav-toolbar button.active { background: #f6f8fa; }
+  </style>
+  <style id="katex-css">@font-face{font-display:block;font-family:KaTeX_AMS;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_AMS-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_AMS-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_AMS-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Caligraphic;font-style:normal;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Bold.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Bold.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Bold.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Caligraphic;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Caligraphic-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Fraktur;font-style:normal;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Bold.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Bold.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Bold.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Fraktur;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Fraktur-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Main;font-style:normal;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Bold.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Bold.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Bold.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Main;font-style:italic;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-BoldItalic.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-BoldItalic.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-BoldItalic.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Main;font-style:italic;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Italic.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Italic.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Italic.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Main;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Main-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Math;font-style:italic;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-BoldItalic.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-BoldItalic.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-BoldItalic.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Math;font-style:italic;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-Italic.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-Italic.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Math-Italic.ttf) format("truetype")}@font-face{font-display:block;font-family:"KaTeX_SansSerif";font-style:normal;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Bold.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Bold.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Bold.ttf) format("truetype")}@font-face{font-display:block;font-family:"KaTeX_SansSerif";font-style:italic;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Italic.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Italic.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Italic.ttf) format("truetype")}@font-face{font-display:block;font-family:"KaTeX_SansSerif";font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_SansSerif-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Script;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Script-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Script-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Script-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Size1;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size1-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size1-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size1-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Size2;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size2-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size2-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size2-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Size3;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size3-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size3-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size3-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Size4;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size4-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size4-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Size4-Regular.ttf) format("truetype")}@font-face{font-display:block;font-family:KaTeX_Typewriter;font-style:normal;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Typewriter-Regular.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Typewriter-Regular.woff) format("woff"),url(https://cdn.jsdelivr.net/npm/katex@0.16.35/dist/fonts/KaTeX_Typewriter-Regular.ttf) format("truetype")}.katex{font:normal 1.21em KaTeX_Main,Times New Roman,serif;line-height:1.2;position:relative;text-indent:0;text-rendering:auto}.katex *{-ms-high-contrast-adjust:none!important;border-color:currentColor}.katex .katex-version:after{content:"0.16.47"}.katex .katex-mathml{border:0;-webkit-clip-path:inset(50%);clip-path:inset(50%);height:1px;overflow:hidden;padding:0;position:absolute;width:1px}.katex .katex-html>.newline{display:block}.katex .base{position:relative;white-space:nowrap;width:-webkit-min-content;width:-moz-min-content;width:min-content}.katex .base,.katex .strut{display:inline-block}.katex .textbf{font-weight:700}.katex .textit{font-style:italic}.katex .textrm{font-family:KaTeX_Main}.katex .textsf{font-family:KaTeX_SansSerif}.katex .texttt{font-family:KaTeX_Typewriter}.katex .mathnormal{font-family:KaTeX_Math;font-style:italic}.katex .mathit{font-family:KaTeX_Main;font-style:italic}.katex .mathrm{font-style:normal}.katex .mathbf{font-family:KaTeX_Main;font-weight:700}.katex .boldsymbol{font-family:KaTeX_Math;font-style:italic;font-weight:700}.katex .amsrm,.katex .mathbb,.katex .textbb{font-family:KaTeX_AMS}.katex .mathcal{font-family:KaTeX_Caligraphic}.katex .mathfrak,.katex .textfrak{font-family:KaTeX_Fraktur}.katex .mathboldfrak,.katex .textboldfrak{font-family:KaTeX_Fraktur;font-weight:700}.katex .mathtt{font-family:KaTeX_Typewriter}.katex .mathscr,.katex .textscr{font-family:KaTeX_Script}.katex .mathsf,.katex .textsf{font-family:KaTeX_SansSerif}.katex .mathboldsf,.katex .textboldsf{font-family:KaTeX_SansSerif;font-weight:700}.katex .mathitsf,.katex .mathsfit,.katex .textitsf{font-family:KaTeX_SansSerif;font-style:italic}.katex .mainrm{font-family:KaTeX_Main;font-style:normal}.katex .vlist-t{border-collapse:collapse;display:inline-table;table-layout:fixed}.katex .vlist-r{display:table-row}.katex .vlist{display:table-cell;position:relative;vertical-align:bottom}.katex .vlist>span{display:block;height:0;position:relative}.katex .vlist>span>span{display:inline-block}.katex .vlist>span>.pstrut{overflow:hidden;width:0}.katex .vlist-t2{margin-right:-2px}.katex .vlist-s{display:table-cell;font-size:1px;min-width:2px;vertical-align:bottom;width:2px}.katex .vbox{align-items:baseline;display:inline-flex;flex-direction:column}.katex .hbox{width:100%}.katex .hbox,.katex .thinbox{display:inline-flex;flex-direction:row}.katex .thinbox{max-width:0;width:0}.katex .msupsub{text-align:left}.katex .mfrac>span>span{text-align:center}.katex .mfrac .frac-line{border-bottom-style:solid;display:inline-block;width:100%}.katex .hdashline,.katex .hline,.katex .mfrac .frac-line,.katex .overline .overline-line,.katex .rule,.katex .underline .underline-line{min-height:1px}.katex .mspace{display:inline-block}.katex .smash{display:inline;line-height:0}.katex .clap,.katex .llap,.katex .rlap{position:relative;width:0}.katex .clap>.inner,.katex .llap>.inner,.katex .rlap>.inner{position:absolute}.katex .clap>.fix,.katex .llap>.fix,.katex .rlap>.fix{display:inline-block}.katex .llap>.inner{right:0}.katex .clap>.inner,.katex .rlap>.inner{left:0}.katex .clap>.inner>span{margin-left:-50%;margin-right:50%}.katex .rule{border:0 solid;display:inline-block;position:relative}.katex .hline,.katex .overline .overline-line,.katex .underline .underline-line{border-bottom-style:solid;display:inline-block;width:100%}.katex .hdashline{border-bottom-style:dashed;display:inline-block;width:100%}.katex .sqrt>.root{margin-left:.2777777778em;margin-right:-.5555555556em}.katex .fontsize-ensurer.reset-size1.size1,.katex .sizing.reset-size1.size1{font-size:1em}.katex .fontsize-ensurer.reset-size1.size2,.katex .sizing.reset-size1.size2{font-size:1.2em}.katex .fontsize-ensurer.reset-size1.size3,.katex .sizing.reset-size1.size3{font-size:1.4em}.katex .fontsize-ensurer.reset-size1.size4,.katex .sizing.reset-size1.size4{font-size:1.6em}.katex .fontsize-ensurer.reset-size1.size5,.katex .sizing.reset-size1.size5{font-size:1.8em}.katex .fontsize-ensurer.reset-size1.size6,.katex .sizing.reset-size1.size6{font-size:2em}.katex .fontsize-ensurer.reset-size1.size7,.katex .sizing.reset-size1.size7{font-size:2.4em}.katex .fontsize-ensurer.reset-size1.size8,.katex .sizing.reset-size1.size8{font-size:2.88em}.katex .fontsize-ensurer.reset-size1.size9,.katex .sizing.reset-size1.size9{font-size:3.456em}.katex .fontsize-ensurer.reset-size1.size10,.katex .sizing.reset-size1.size10{font-size:4.148em}.katex .fontsize-ensurer.reset-size1.size11,.katex .sizing.reset-size1.size11{font-size:4.976em}.katex .fontsize-ensurer.reset-size2.size1,.katex .sizing.reset-size2.size1{font-size:.8333333333em}.katex .fontsize-ensurer.reset-size2.size2,.katex .sizing.reset-size2.size2{font-size:1em}.katex .fontsize-ensurer.reset-size2.size3,.katex .sizing.reset-size2.size3{font-size:1.1666666667em}.katex .fontsize-ensurer.reset-size2.size4,.katex .sizing.reset-size2.size4{font-size:1.3333333333em}.katex .fontsize-ensurer.reset-size2.size5,.katex .sizing.reset-size2.size5{font-size:1.5em}.katex .fontsize-ensurer.reset-size2.size6,.katex .sizing.reset-size2.size6{font-size:1.6666666667em}.katex .fontsize-ensurer.reset-size2.size7,.katex .sizing.reset-size2.size7{font-size:2em}.katex .fontsize-ensurer.reset-size2.size8,.katex .sizing.reset-size2.size8{font-size:2.4em}.katex .fontsize-ensurer.reset-size2.size9,.katex .sizing.reset-size2.size9{font-size:2.88em}.katex .fontsize-ensurer.reset-size2.size10,.katex .sizing.reset-size2.size10{font-size:3.4566666667em}.katex .fontsize-ensurer.reset-size2.size11,.katex .sizing.reset-size2.size11{font-size:4.1466666667em}.katex .fontsize-ensurer.reset-size3.size1,.katex .sizing.reset-size3.size1{font-size:.7142857143em}.katex .fontsize-ensurer.reset-size3.size2,.katex .sizing.reset-size3.size2{font-size:.8571428571em}.katex .fontsize-ensurer.reset-size3.size3,.katex .sizing.reset-size3.size3{font-size:1em}.katex .fontsize-ensurer.reset-size3.size4,.katex .sizing.reset-size3.size4{font-size:1.1428571429em}.katex .fontsize-ensurer.reset-size3.size5,.katex .sizing.reset-size3.size5{font-size:1.2857142857em}.katex .fontsize-ensurer.reset-size3.size6,.katex .sizing.reset-size3.size6{font-size:1.4285714286em}.katex .fontsize-ensurer.reset-size3.size7,.katex .sizing.reset-size3.size7{font-size:1.7142857143em}.katex .fontsize-ensurer.reset-size3.size8,.katex .sizing.reset-size3.size8{font-size:2.0571428571em}.katex .fontsize-ensurer.reset-size3.size9,.katex .sizing.reset-size3.size9{font-size:2.4685714286em}.katex .fontsize-ensurer.reset-size3.size10,.katex .sizing.reset-size3.size10{font-size:2.9628571429em}.katex .fontsize-ensurer.reset-size3.size11,.katex .sizing.reset-size3.size11{font-size:3.5542857143em}.katex .fontsize-ensurer.reset-size4.size1,.katex .sizing.reset-size4.size1{font-size:.625em}.katex .fontsize-ensurer.reset-size4.size2,.katex .sizing.reset-size4.size2{font-size:.75em}.katex .fontsize-ensurer.reset-size4.size3,.katex .sizing.reset-size4.size3{font-size:.875em}.katex .fontsize-ensurer.reset-size4.size4,.katex .sizing.reset-size4.size4{font-size:1em}.katex .fontsize-ensurer.reset-size4.size5,.katex .sizing.reset-size4.size5{font-size:1.125em}.katex .fontsize-ensurer.reset-size4.size6,.katex .sizing.reset-size4.size6{font-size:1.25em}.katex .fontsize-ensurer.reset-size4.size7,.katex .sizing.reset-size4.size7{font-size:1.5em}.katex .fontsize-ensurer.reset-size4.size8,.katex .sizing.reset-size4.size8{font-size:1.8em}.katex .fontsize-ensurer.reset-size4.size9,.katex .sizing.reset-size4.size9{font-size:2.16em}.katex .fontsize-ensurer.reset-size4.size10,.katex .sizing.reset-size4.size10{font-size:2.5925em}.katex .fontsize-ensurer.reset-size4.size11,.katex .sizing.reset-size4.size11{font-size:3.11em}.katex .fontsize-ensurer.reset-size5.size1,.katex .sizing.reset-size5.size1{font-size:.5555555556em}.katex .fontsize-ensurer.reset-size5.size2,.katex .sizing.reset-size5.size2{font-size:.6666666667em}.katex .fontsize-ensurer.reset-size5.size3,.katex .sizing.reset-size5.size3{font-size:.7777777778em}.katex .fontsize-ensurer.reset-size5.size4,.katex .sizing.reset-size5.size4{font-size:.8888888889em}.katex .fontsize-ensurer.reset-size5.size5,.katex .sizing.reset-size5.size5{font-size:1em}.katex .fontsize-ensurer.reset-size5.size6,.katex .sizing.reset-size5.size6{font-size:1.1111111111em}.katex .fontsize-ensurer.reset-size5.size7,.katex .sizing.reset-size5.size7{font-size:1.3333333333em}.katex .fontsize-ensurer.reset-size5.size8,.katex .sizing.reset-size5.size8{font-size:1.6em}.katex .fontsize-ensurer.reset-size5.size9,.katex .sizing.reset-size5.size9{font-size:1.92em}.katex .fontsize-ensurer.reset-size5.size10,.katex .sizing.reset-size5.size10{font-size:2.3044444444em}.katex .fontsize-ensurer.reset-size5.size11,.katex .sizing.reset-size5.size11{font-size:2.7644444444em}.katex .fontsize-ensurer.reset-size6.size1,.katex .sizing.reset-size6.size1{font-size:.5em}.katex .fontsize-ensurer.reset-size6.size2,.katex .sizing.reset-size6.size2{font-size:.6em}.katex .fontsize-ensurer.reset-size6.size3,.katex .sizing.reset-size6.size3{font-size:.7em}.katex .fontsize-ensurer.reset-size6.size4,.katex .sizing.reset-size6.size4{font-size:.8em}.katex .fontsize-ensurer.reset-size6.size5,.katex .sizing.reset-size6.size5{font-size:.9em}.katex .fontsize-ensurer.reset-size6.size6,.katex .sizing.reset-size6.size6{font-size:1em}.katex .fontsize-ensurer.reset-size6.size7,.katex .sizing.reset-size6.size7{font-size:1.2em}.katex .fontsize-ensurer.reset-size6.size8,.katex .sizing.reset-size6.size8{font-size:1.44em}.katex .fontsize-ensurer.reset-size6.size9,.katex .sizing.reset-size6.size9{font-size:1.728em}.katex .fontsize-ensurer.reset-size6.size10,.katex .sizing.reset-size6.size10{font-size:2.074em}.katex .fontsize-ensurer.reset-size6.size11,.katex .sizing.reset-size6.size11{font-size:2.488em}.katex .fontsize-ensurer.reset-size7.size1,.katex .sizing.reset-size7.size1{font-size:.4166666667em}.katex .fontsize-ensurer.reset-size7.size2,.katex .sizing.reset-size7.size2{font-size:.5em}.katex .fontsize-ensurer.reset-size7.size3,.katex .sizing.reset-size7.size3{font-size:.5833333333em}.katex .fontsize-ensurer.reset-size7.size4,.katex .sizing.reset-size7.size4{font-size:.6666666667em}.katex .fontsize-ensurer.reset-size7.size5,.katex .sizing.reset-size7.size5{font-size:.75em}.katex .fontsize-ensurer.reset-size7.size6,.katex .sizing.reset-size7.size6{font-size:.8333333333em}.katex .fontsize-ensurer.reset-size7.size7,.katex .sizing.reset-size7.size7{font-size:1em}.katex .fontsize-ensurer.reset-size7.size8,.katex .sizing.reset-size7.size8{font-size:1.2em}.katex .fontsize-ensurer.reset-size7.size9,.katex .sizing.reset-size7.size9{font-size:1.44em}.katex .fontsize-ensurer.reset-size7.size10,.katex .sizing.reset-size7.size10{font-size:1.7283333333em}.katex .fontsize-ensurer.reset-size7.size11,.katex .sizing.reset-size7.size11{font-size:2.0733333333em}.katex .fontsize-ensurer.reset-size8.size1,.katex .sizing.reset-size8.size1{font-size:.3472222222em}.katex .fontsize-ensurer.reset-size8.size2,.katex .sizing.reset-size8.size2{font-size:.4166666667em}.katex .fontsize-ensurer.reset-size8.size3,.katex .sizing.reset-size8.size3{font-size:.4861111111em}.katex .fontsize-ensurer.reset-size8.size4,.katex .sizing.reset-size8.size4{font-size:.5555555556em}.katex .fontsize-ensurer.reset-size8.size5,.katex .sizing.reset-size8.size5{font-size:.625em}.katex .fontsize-ensurer.reset-size8.size6,.katex .sizing.reset-size8.size6{font-size:.6944444444em}.katex .fontsize-ensurer.reset-size8.size7,.katex .sizing.reset-size8.size7{font-size:.8333333333em}.katex .fontsize-ensurer.reset-size8.size8,.katex .sizing.reset-size8.size8{font-size:1em}.katex .fontsize-ensurer.reset-size8.size9,.katex .sizing.reset-size8.size9{font-size:1.2em}.katex .fontsize-ensurer.reset-size8.size10,.katex .sizing.reset-size8.size10{font-size:1.4402777778em}.katex .fontsize-ensurer.reset-size8.size11,.katex .sizing.reset-size8.size11{font-size:1.7277777778em}.katex .fontsize-ensurer.reset-size9.size1,.katex .sizing.reset-size9.size1{font-size:.2893518519em}.katex .fontsize-ensurer.reset-size9.size2,.katex .sizing.reset-size9.size2{font-size:.3472222222em}.katex .fontsize-ensurer.reset-size9.size3,.katex .sizing.reset-size9.size3{font-size:.4050925926em}.katex .fontsize-ensurer.reset-size9.size4,.katex .sizing.reset-size9.size4{font-size:.462962963em}.katex .fontsize-ensurer.reset-size9.size5,.katex .sizing.reset-size9.size5{font-size:.5208333333em}.katex .fontsize-ensurer.reset-size9.size6,.katex .sizing.reset-size9.size6{font-size:.5787037037em}.katex .fontsize-ensurer.reset-size9.size7,.katex .sizing.reset-size9.size7{font-size:.6944444444em}.katex .fontsize-ensurer.reset-size9.size8,.katex .sizing.reset-size9.size8{font-size:.8333333333em}.katex .fontsize-ensurer.reset-size9.size9,.katex .sizing.reset-size9.size9{font-size:1em}.katex .fontsize-ensurer.reset-size9.size10,.katex .sizing.reset-size9.size10{font-size:1.2002314815em}.katex .fontsize-ensurer.reset-size9.size11,.katex .sizing.reset-size9.size11{font-size:1.4398148148em}.katex .fontsize-ensurer.reset-size10.size1,.katex .sizing.reset-size10.size1{font-size:.2410800386em}.katex .fontsize-ensurer.reset-size10.size2,.katex .sizing.reset-size10.size2{font-size:.2892960463em}.katex .fontsize-ensurer.reset-size10.size3,.katex .sizing.reset-size10.size3{font-size:.337512054em}.katex .fontsize-ensurer.reset-size10.size4,.katex .sizing.reset-size10.size4{font-size:.3857280617em}.katex .fontsize-ensurer.reset-size10.size5,.katex .sizing.reset-size10.size5{font-size:.4339440694em}.katex .fontsize-ensurer.reset-size10.size6,.katex .sizing.reset-size10.size6{font-size:.4821600771em}.katex .fontsize-ensurer.reset-size10.size7,.katex .sizing.reset-size10.size7{font-size:.5785920926em}.katex .fontsize-ensurer.reset-size10.size8,.katex .sizing.reset-size10.size8{font-size:.6943105111em}.katex .fontsize-ensurer.reset-size10.size9,.katex .sizing.reset-size10.size9{font-size:.8331726133em}.katex .fontsize-ensurer.reset-size10.size10,.katex .sizing.reset-size10.size10{font-size:1em}.katex .fontsize-ensurer.reset-size10.size11,.katex .sizing.reset-size10.size11{font-size:1.1996142719em}.katex .fontsize-ensurer.reset-size11.size1,.katex .sizing.reset-size11.size1{font-size:.2009646302em}.katex .fontsize-ensurer.reset-size11.size2,.katex .sizing.reset-size11.size2{font-size:.2411575563em}.katex .fontsize-ensurer.reset-size11.size3,.katex .sizing.reset-size11.size3{font-size:.2813504823em}.katex .fontsize-ensurer.reset-size11.size4,.katex .sizing.reset-size11.size4{font-size:.3215434084em}.katex .fontsize-ensurer.reset-size11.size5,.katex .sizing.reset-size11.size5{font-size:.3617363344em}.katex .fontsize-ensurer.reset-size11.size6,.katex .sizing.reset-size11.size6{font-size:.4019292605em}.katex .fontsize-ensurer.reset-size11.size7,.katex .sizing.reset-size11.size7{font-size:.4823151125em}.katex .fontsize-ensurer.reset-size11.size8,.katex .sizing.reset-size11.size8{font-size:.578778135em}.katex .fontsize-ensurer.reset-size11.size9,.katex .sizing.reset-size11.size9{font-size:.6945337621em}.katex .fontsize-ensurer.reset-size11.size10,.katex .sizing.reset-size11.size10{font-size:.8336012862em}.katex .fontsize-ensurer.reset-size11.size11,.katex .sizing.reset-size11.size11{font-size:1em}.katex .delimsizing.size1{font-family:KaTeX_Size1}.katex .delimsizing.size2{font-family:KaTeX_Size2}.katex .delimsizing.size3{font-family:KaTeX_Size3}.katex .delimsizing.size4{font-family:KaTeX_Size4}.katex .delimsizing.mult .delim-size1>span{font-family:KaTeX_Size1}.katex .delimsizing.mult .delim-size4>span{font-family:KaTeX_Size4}.katex .nulldelimiter{display:inline-block;width:.12em}.katex .delimcenter,.katex .op-symbol{position:relative}.katex .op-symbol.small-op{font-family:KaTeX_Size1}.katex .op-symbol.large-op{font-family:KaTeX_Size2}.katex .accent>.vlist-t,.katex .op-limits>.vlist-t{text-align:center}.katex .accent .accent-body{position:relative}.katex .accent .accent-body:not(.accent-full){width:0}.katex .overlay{display:block}.katex .mtable .vertical-separator{display:inline-block;min-width:1px}.katex .mtable .arraycolsep{display:inline-block}.katex .mtable .col-align-c>.vlist-t{text-align:center}.katex .mtable .col-align-l>.vlist-t{text-align:left}.katex .mtable .col-align-r>.vlist-t{text-align:right}.katex .svg-align{text-align:left}.katex svg{fill:currentColor;stroke:currentColor;display:block;height:inherit;position:absolute;width:100%}.katex svg path{stroke:none}.katex svg{fill-rule:nonzero;fill-opacity:1;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1}.katex img{border-style:none;max-height:none;max-width:none;min-height:0;min-width:0}.katex .stretchy{display:block;overflow:hidden;position:relative;width:100%}.katex .stretchy:after,.katex .stretchy:before{content:""}.katex .hide-tail{overflow:hidden;position:relative;width:100%}.katex .halfarrow-left{left:0;overflow:hidden;position:absolute;width:50.2%}.katex .halfarrow-right{overflow:hidden;position:absolute;right:0;width:50.2%}.katex .brace-left{left:0;overflow:hidden;position:absolute;width:25.1%}.katex .brace-center{left:25%;overflow:hidden;position:absolute;width:50%}.katex .brace-right{overflow:hidden;position:absolute;right:0;width:25.1%}.katex .x-arrow-pad{padding:0 .5em}.katex .cd-arrow-pad{padding:0 .55556em 0 .27778em}.katex .mover,.katex .munder,.katex .x-arrow{text-align:center}.katex .boxpad{padding:0 .3em}.katex .fbox,.katex .fcolorbox{border:.04em solid;box-sizing:border-box}.katex .cancel-pad{padding:0 .2em}.katex .cancel-lap{margin-left:-.2em;margin-right:-.2em}.katex .sout{border-bottom-style:solid;border-bottom-width:.08em}.katex .angl{border-right:.049em solid;border-top:.049em solid;box-sizing:border-box;margin-right:.03889em}.katex .anglpad{padding:0 .03889em}.katex .eqn-num:before{content:"(" counter(katexEqnNo) ")";counter-increment:katexEqnNo}.katex .mml-eqn-num:before{content:"(" counter(mmlEqnNo) ")";counter-increment:mmlEqnNo}.katex .mtr-glue{width:50%}.katex .cd-vert-arrow{display:inline-block;position:relative}.katex .cd-label-left{display:inline-block;position:absolute;right:calc(50% + .3em);text-align:left}.katex .cd-label-right{display:inline-block;left:calc(50% + .3em);position:absolute;text-align:right}.katex-display{display:block;margin:1em 0;text-align:center}.katex-display>.katex{display:block;text-align:center;white-space:nowrap}.katex-display>.katex>.katex-html{display:block;position:relative}.katex-display>.katex>.katex-html>.tag{position:absolute;right:0}.katex-display.leqno>.katex>.katex-html>.tag{left:0;right:auto}.katex-display.fleqn>.katex{padding-left:2em;text-align:left}body{counter-reset:katexEqnNo mmlEqnNo}
+</style>
+  <style>#preview-content [id]{scroll-margin-top:16px}</style>
+</head>
+<body>
+<!-- NOTE: This ID is also referenced in src/webview/scroll-sync-webview.ts (applyPendingBodyUpdate). -->
+<div id="preview-content">
+<h1 id="multi-domain-technical-glossary-rusty_dedup-rusty_clean-rusty_scanner-rusty_triage">Multi-Domain Technical Glossary (<code>rusty_dedup</code> • <code>rusty_clean</code> • <code>rusty_scanner</code> • <code>rusty_triage</code>)</h1>
+<p>This document serves as the <strong>single source of truth</strong> for the domain concepts, mathematical models, multimedia standards, linguistic heuristics, data structures, and systems-architecture patterns used across the entire video management suite:</p>
+<ul>
+<li><strong><code>rusty_dedup</code></strong> — GPU-accelerated perceptual duplicate video detector (<code>9×8 dHash</code> + SQLite3 WAL cache)</li>
+<li><strong><code>rusty_clean</code></strong> — Multi-criteria video quality scorer, duplicate resolver, and directory consolidator</li>
+<li><strong><code>rusty_scanner</code></strong> — Two-channel + NLP library classifier, batch consolidation orchestrator, and HTTP audit server</li>
+<li><strong><code>rusty_triage</code></strong> — Interactive terminal UI (<code>ratatui</code>) with smart suggestions and live alias learning</li>
+<li><strong><code>rusty_dedup_metrics_harness.py</code></strong> — Zero-dependency 3-layer Prometheus/Grafana telemetry companion</li>
+</ul>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-suite-ecosystem--domain-vocabulary">Suite Ecosystem &amp; Domain Vocabulary</a></li>
+<li><a href="#2-natural-language-processing-nlp-information-retrieval--string-similarity">Natural Language Processing (NLP), Information Retrieval &amp; String Similarity</a></li>
+<li><a href="#3-multimedia-video-engineering--perceptual-hashing">Multimedia, Video Engineering &amp; Perceptual Hashing</a></li>
+<li><a href="#4-algorithms-data-structures--storage-systems">Algorithms, Data Structures &amp; Storage Systems</a></li>
+<li><a href="#5-software-architecture-concurrency--observability">Software Architecture, Concurrency &amp; Observability</a></li>
+<li><a href="#6-tracked-metrics-log-fields--summary-dashboards-reference">Tracked Metrics, Log Fields &amp; Summary Dashboards Reference</a></li>
+</ol>
+<div class="mermaid-diagram" data-vscode-context='{"webviewSection":"diagram","preventDefaultContextMenuItems":false}'><pre class="mermaid">flowchart LR
+    subgraph NLP[&quot;NLP &amp; Information Retrieval&quot;]
+        N1[&quot;Clause &amp; CamelCase Tokenization&quot;]
+        N2[&quot;6-Class POS Salience Weighting&quot;]
+        N3[&quot;Jaro-Winkler + Levenshtein + Guards&quot;]
+        N4[&quot;Two-Channel Fusion &amp; TF-IDF&quot;]
+    end
+
+    subgraph Media[&quot;Multimedia &amp; Signal Processing&quot;]
+        M1[&quot;FFprobe 4-Tier Bitrate Probing&quot;]
+        M2[&quot;GPU Decode + 72x72 HW Scaling&quot;]
+        M3[&quot;Exact Integer 9x8 dHash (64-bit)&quot;]
+        M4[&quot;Hamming POPCNT + Sliding Window&quot;]
+    end
+
+    subgraph Storage[&quot;Algorithms &amp; Storage&quot;]
+        S1[&quot;(dev_id, inode) Platter Sweep&quot;]
+        S2[&quot;6-Stage Cost-Escalating Funnel&quot;]
+        S3[&quot;SQLite3 WAL + 3-Tier Self-Healing&quot;]
+        S4[&quot;Union-Find + 9.0-Point Quality Rubric&quot;]
+    end
+
+    subgraph Arch[&quot;Systems &amp; Observability&quot;]
+        A1[&quot;Bounded sync_channel Backpressure&quot;]
+        A2[&quot;Crash-Safe Temp-Hold &amp; Atomic Rename&quot;]
+        A3[&quot;Lock-Free 24-Bucket Histograms&quot;]
+        A4[&quot;3-Layer Prometheus + Live Web Hub&quot;]
+    end
+
+    NLP --&gt; Storage
+    Media --&gt; Storage
+    Storage --&gt; Arch
+</pre></div>
+<hr>
+<h2 id="1-suite-ecosystem-domain-vocabulary">1. Suite Ecosystem &amp; Domain Vocabulary</h2>
+<h3 id="anchor-anchor-directory">Anchor (<code>Anchor Directory</code>)</h3>
+<p>A permanent, canonical destination folder in an organized video library (for example, <code>/Volumes/DriveA/Series/DragonBall_Z_h265</code> or <code>/Volumes/DriveB/Studios/StudioAlpha</code>). An anchor plays two roles simultaneously:</p>
+<ol>
+<li><strong>Classification Target</strong>: Incoming unsorted (&quot;misc&quot;) videos whose folder hierarchy or filename matches the anchor's name or configured aliases gravitate toward it (<code>rusty_scanner</code> / <code>rusty_triage</code>).</li>
+<li><strong>Deduplication Baseline</strong>: Existing videos already stored inside <code>&lt;anchor_root&gt;</code> are compared visually against incoming files by <code>rusty_dedup</code> so redundant copies are caught before consolidation.</li>
+</ol>
+<h3 id="anchorsyaml-aliases-custom-destination"><code>anchors.yaml</code> (<code>aliases</code> &amp; Custom <code>destination</code>)</h3>
+<p>The YAML registry mapping absolute anchor paths to optional metadata:</p>
+<ul>
+<li><strong><code>aliases</code></strong>: Alternate names, abbreviations, or transliterations that resolve to the anchor (e.g., <code>[&quot;DBZ&quot;, &quot;Dragon Ball Z&quot;]</code>). Each anchor's folder basename—both raw and stripped of technical tags like <code>_h265</code>—is indexed automatically.</li>
+<li><strong><code>destination</code></strong>: An optional relative subfolder (e.g., <code>incoming/2026</code>) or external path where newly consolidated winners/moves are placed while still deduplicating against the full <code>&lt;anchor_root&gt;</code>.</li>
+</ul>
+<h3 id="consolidation-outcomes-anchor_upgraded-existing_anchor_kept-misc_batch_deduped-intra_anchor_cleanup">Consolidation Outcomes (<code>ANCHOR_UPGRADED</code>, <code>EXISTING_ANCHOR_KEPT</code>, <code>MISC_BATCH_DEDUPED</code>, <code>INTRA_ANCHOR_CLEANUP</code>)</h3>
+<p>Four mutually exclusive classifications recorded in <code>run_manifest.json</code> and the HTML audit dashboard whenever <code>rusty_clean</code> resolves a duplicate group:</p>
+<ul>
+<li><strong><code>★ ANCHOR UPGRADED</code></strong>: An incoming miscellaneous video outscored the existing copy inside the anchor across the 8-metric quality rubric; the incoming copy replaced the older copy.</li>
+<li><strong><code>✓ EXISTING ANCHOR KEPT</code></strong>: The copy already inside the anchor outscored the incoming duplicate; the inferior incoming copy was deleted.</li>
+<li><strong><code>⇄ MISC BATCH DEDUPED</code></strong>: Two or more incoming miscellaneous files were duplicates of each other; the highest-scoring copy was kept and moved into the anchor.</li>
+<li><strong><code>⚙ INTRA-ANCHOR CLEANUP</code></strong>: Pre-existing duplicate files already residing inside the anchor directory were consolidated down to the best copy.</li>
+</ul>
+<h3 id="creator-directory-creator_directoryjson-progressive-alias-learning">Creator Directory (<code>creator_directory.json</code>) &amp; Progressive Alias Learning</h3>
+<p>A persistent cross-session JSON knowledge base inside <code>.states/creator_directory.json</code> maintained by <code>rusty_dedup</code>. It discovers studio/creator/artist names from ancestor folder names and corpus TF-IDF frequencies (<code>&gt;= 15%</code>), uses them in Pass 1 to reject false filename matches across <em>different</em> creators, and <strong>automatically links aliases</strong> in Pass 2 whenever two videos with different prefix clauses are proven visually identical (<code>&gt;= 90%</code> 1-fps frame match).</p>
+<h3 id="miscellaneous-misc-input-unmatched-list-untxt-misc_filestxt">Miscellaneous (&quot;Misc&quot;) Input &amp; Unmatched List (<code>un.txt</code> / <code>misc_files.txt</code>)</h3>
+<p>&quot;Misc&quot; refers to unsorted directories or loose video files fed into <code>rusty_scanner</code>. Videos that fall below <code>min_effective_score</code> remain untouched on disk and are written to <code>un.txt</code> / <code>misc_files.txt</code> for interactive sorting in <code>rusty_triage</code>.</p>
+<h3 id="multi-anchor-ranking-primary_move-symlink-rank_exceeded_no_op">Multi-Anchor Ranking (<code>PRIMARY_MOVE</code>, <code>SYMLINK</code>, <code>RANK_EXCEEDED_NO_OP</code>)</h3>
+<p>When a collaboration or crossover video matches multiple anchors (e.g., <code>&quot;StudioAlpha &amp; StudioBeta &amp; StudioGamma - LiveSpecial.mp4&quot;</code>), <code>rusty_scanner</code> ranks all matching anchors deterministically:</p>
+<ol>
+<li><strong>Rank #1 (<code>PRIMARY_MOVE</code>)</strong>: Runs visual deduplication against Rank #1's anchor and stores the physical winning file in Rank #1's destination.</li>
+<li><strong>Ranks #2–#4 (<code>SYMLINK</code>)</strong>: Creates collision-safe symbolic links inside secondary anchors pointing to Rank #1's surviving physical file (saving multi-gigabyte duplicate copies).</li>
+<li><strong>Rank #5+ (<code>RANK_EXCEEDED_NO_OP</code>)</strong>: Logged in dry-run CSV previews for transparency without cluttering disk with excessive links (controlled by <code>max_secondary_symlinks</code>).</li>
+</ol>
+<p><strong>4-Way Deterministic Tie-Breaking</strong>: Matches are ordered by (1) highest fused <code>confidence_score</code> (within <code>1e-6</code>), (2) earliest left-to-right <code>clause_position</code>, (3) longest matched alias alphanumeric length, and (4) declaration order in <code>anchors.yaml</code>.</p>
+<h3 id="temp-hold-crash-safe-parking-rusty_scanner_hold_-hold_manifestjson">Temp-Hold Crash-Safe Parking (<code>.rusty_scanner_hold_*</code> &amp; <code>hold_manifest.json</code>)</h3>
+<p>Because <code>rusty_clean -t &lt;dest&gt;</code> walks parent directories of duplicate members during Phase-2 consolidation, unrelated bystander videos sitting in the same incoming folder (or in <code>&lt;anchor_root&gt;</code> when a custom <code>destination</code> is configured) must be isolated. Before <code>rusty_clean</code> runs, <code>TempHoldSession</code> atomically renames bystander videos into a sibling same-volume <code>.rusty_scanner_hold_&lt;pid&gt;_&lt;seq&gt;_&lt;hash&gt;</code> directory outside all scanned roots, <code>fsync</code>s <code>hold_manifest.json</code>, and restores every file immediately afterward (including via <code>Drop</code> unwind or next-run dead-PID startup recovery).</p>
+<h3 id="unified-video-cache-rusty_video_cachedb-deleted_files_table">Unified Video Cache (<code>rusty_video_cache.db</code>) &amp; <code>deleted_files_table</code></h3>
+<p>The shared SQLite3 WAL database in <code>.states/rusty_video_cache.db</code> storing probed video attributes, <code>192 KiB</code> <code>BLAKE3</code> sample hashes, sparse/prefix/dense <code>dHash</code> <code>BLOB</code>s, and evaluated <code>pair_scores</code> across all runs and anchors. Whenever <code>rusty_clean</code> deletes an inferior duplicate, its complete 25-column record (including all <code>dHash</code> <code>BLOB</code>s) is first archived into <strong><code>deleted_files_table</code></strong> (which shares the exact schema of <code>file_records</code>) before removal from <code>file_records</code> and <code>pair_scores</code>.</p>
+<hr>
+<h2 id="2-natural-language-processing-nlp-information-retrieval-string-similarity">2. Natural Language Processing (NLP), Information Retrieval &amp; String Similarity</h2>
+<h3 id="camelcase-pascalcase-tokenization">CamelCase &amp; PascalCase Tokenization</h3>
+<p><strong>Domain Concept</strong>: Splitting concatenated identifiers where word boundaries are indicated by letter-case transitions rather than whitespace or punctuation.<br>
+<strong>How We Use It</strong>: <code>normalize_text_camel_aware</code> detects both <code>lower -&gt; Upper</code> transitions (<code>studioAlpha</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>studio alpha</code>) and <code>UPPER -&gt; Upper + lower</code> transitions (<code>HTMLParser</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>html parser</code>, <code>TVShow</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>tv show</code>) before lowercasing and stripping non-alphanumeric punctuation, allowing <code>StudioAlpha_LiveClip.mp4</code> to match <code>Studio Alpha</code>.</p>
+<h3 id="clause-segmentation-structural-vs-collaboration-delimiters">Clause Segmentation (Structural vs. Collaboration Delimiters)</h3>
+<p><strong>Domain Concept</strong>: Partitioning semi-structured media titles into ordered semantic phrases prior to token matching.<br>
+<strong>How We Use It</strong>: <code>extract_clauses_with_nlp</code> (<code>rusty_scanner</code>) and <code>split_into_clauses</code> (<code>rusty_dedup</code>) split titles first on structural delimiters (<code>-</code>, <code>_-_</code>, <code>--</code>, <code>[...]</code>, <code>(...)</code>—while preserving hyphenated sequel markers like <code>Part-2</code> or <code>Ep-04</code>) and then on collaboration delimiters (<code>&amp;</code>, <code>+</code>, <code>,</code>, <code>feat.</code>, <code>ft.</code>, <code>vs.</code>), recording each clause's left-to-right <code>position</code> for primary vs. co-star ranking.</p>
+<h3 id="compact-affix-spaceless-collapse-letter-spaced-acronym-guard">Compact Affix &amp; Spaceless Collapse (+ Letter-Spaced Acronym Guard)</h3>
+<p><strong>Domain Concept</strong>: Joining tokens without spaces (<code>&quot;Dragon Ball&quot;</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>&quot;dragonball&quot;</code>) to catch compound spellings and prefix/suffix affixes (<code>DragonBallEpisode01</code>).<br>
+<strong>How We Use It</strong>: Tier-1 compact clause checks and Tier-3 <code>COMPACT_AFFIX</code> match spaceless stems when alphanumeric length <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo></mrow><annotation encoding="application/x-tex">\ge</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≥</span></span></span></span> <code>compact_min_chars</code> (<code>5</code>). Crucially, <code>CompiledAlias</code> sets <code>allow_compact_collapse = false</code> whenever an anchor consists entirely of single-character tokens (e.g., stylized <code>S T A R_h265</code>), ensuring <code>S.T.A.R.</code> matches <code>[S.T.A.R.]</code> without collapsing into the ordinary English noun <code>&quot;star&quot;</code>.</p>
+<h3 id="jaro-winkler-similarity">Jaro-Winkler Similarity</h3>
+<p><strong>Domain Concept</strong>: A string metric measuring character transpositions and matching characters within a bounded window, adding a prefix bonus (<code>Winkler</code> boost) when strings share leading characters. Produces values in <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">[</mo><mn>0.0</mn><mo separator="true">,</mo><mn>1.0</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">[0.0, 1.0]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[</span><span class="mord">0.0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1.0</span><span class="mclose">]</span></span></span></span>.<br>
+<strong>How We Use It</strong>: Combined with normalized Levenshtein similarity in <code>rusty_scanner</code> Tier-4 <code>FUZZY_CLAUSE</code> matching and <code>rusty_dedup</code> subject-title comparison (<code>strsim::jaro_winkler</code>) to catch human typos (<code>&quot;Professor Allexander&quot;</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>↔</mo></mrow><annotation encoding="application/x-tex">\leftrightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">↔</span></span></span></span> <code>&quot;Professor Alexander&quot;</code>) while favoring matching word starts.</p>
+<h3 id="levenshtein-edit-distance-normalized">Levenshtein Edit Distance (Normalized)</h3>
+<p><strong>Domain Concept</strong>: The minimum number of single-character insertions, deletions, or substitutions required to transform string <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi></mrow><annotation encoding="application/x-tex">A</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal">A</span></span></span></span> into string <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi></mrow><annotation encoding="application/x-tex">B</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span></span></span></span>, normalized by <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>−</mo><mfrac><mrow><mi>d</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mi>B</mi><mo stretchy="false">)</mo></mrow><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi mathvariant="normal">∣</mi><mi>A</mi><mi mathvariant="normal">∣</mi><mo separator="true">,</mo><mi mathvariant="normal">∣</mi><mi>B</mi><mi mathvariant="normal">∣</mi><mo stretchy="false">)</mo></mrow></mfrac><mo>∈</mo><mo stretchy="false">[</mo><mn>0.0</mn><mo separator="true">,</mo><mn>1.0</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">1 - \frac{d(A, B)}{\max(|A|, |B|)} \in [0.0, 1.0]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.53em;vertical-align:-0.52em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.01em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mop mtight"><span class="mtight">m</span><span class="mtight">a</span><span class="mtight">x</span></span><span class="mopen mtight">(</span><span class="mord mtight">∣</span><span class="mord mathnormal mtight">A</span><span class="mord mtight">∣</span><span class="mpunct mtight">,</span><span class="mord mtight">∣</span><span class="mord mathnormal mtight" style="margin-right:0.0502em;">B</span><span class="mord mtight">∣</span><span class="mclose mtight">)</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.485em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight">d</span><span class="mopen mtight">(</span><span class="mord mathnormal mtight">A</span><span class="mpunct mtight">,</span><span class="mord mathnormal mtight" style="margin-right:0.0502em;">B</span><span class="mclose mtight">)</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.52em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[</span><span class="mord">0.0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1.0</span><span class="mclose">]</span></span></span></span>.<br>
+<strong>How We Use It</strong>: Used alongside Jaro-Winkler in <code>rusty_scanner</code> (<code>fuzzy_min_similarity: 0.88</code>) and <code>rusty_triage</code>'s <code>SuggestionEngine</code> (<code>&gt;= 0.84</code> on core tokens, <code>&gt;= 0.58–0.65</code> on relaxed triage suggestions) so single-character transpositions cannot over-score when string lengths diverge.</p>
+<h3 id="multi-word-initialism-acronym-expansion">Multi-Word Initialism / Acronym Expansion</h3>
+<p><strong>Domain Concept</strong>: Deriving abbreviated initialisms from multi-token proper names, both inclusive of and excluding closed-class function words (<code>&quot;The English Mansion&quot;</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>TEM</code>; <code>&quot;House of Cards&quot;</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>HOC</code> and <code>HC</code>).<br>
+<strong>How We Use It</strong>: <code>SuggestionEngine</code> in <code>rusty_triage</code> precomputes both all-word and content-word initialisms for every anchor so cryptic scene codes like <code>0101_TEM-Episode1.mp4</code> surface the right anchor under <code>[1]</code>–<code>[5]</code> Smart Suggestions.</p>
+<h3 id="noise-token-technical-tag-normalization">Noise-Token / Technical-Tag Normalization</h3>
+<p><strong>Domain Concept</strong>: Domain-specific stopword removal targeting encoding, resolution, frame-rate, and rip-source metadata tokens that carry zero semantic identity about the creator or series.<br>
+<strong>How We Use It</strong>: Strips tokens such as <code>2160p</code>, <code>1080p</code>, <code>720p</code>, <code>4k</code>, <code>h265</code>, <code>x265</code>, <code>hevc</code>, <code>h264</code>, <code>x264</code>, <code>av1</code>, <code>aac</code>, <code>opus</code>, <code>webrip</code>, <code>bluray</code>, <code>60fps</code> during normalization while keeping an unstripped fallback variant so an anchor literally named after a codec/format still matches cleanly.</p>
+<h3 id="part-of-speech-pos-tagging-salience-weighting">Part-of-Speech (POS) Tagging &amp; Salience Weighting</h3>
+<p><strong>Domain Concept</strong>: Assigning lexical categories (Proper Noun, Common Noun, Verb, Adjective, Honorific, Function Word) to tokens so open-class identity-bearing words dominate over closed-class or descriptive modifiers.<br>
+<strong>How We Use It</strong>: <code>NlpAnalyzer</code> (<code>rusty_scanner/src/nlp.rs</code>) combines lexicon lookup, morphological suffix heuristics (<code>-ing</code>, <code>-ed</code>, <code>-tion</code>, <code>-ness</code>, <code>-ous</code>, <code>-ful</code>), capitalization cues, and anchor-vocabulary priors to tag every token and assign configurable salience weights:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">POS Category</th>
+<th style="text-align:center">Default Weight</th>
+<th style="text-align:left">Examples</th>
+<th style="text-align:left">Purpose in Matching</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>ProperNoun</code></strong></td>
+<td style="text-align:center"><code>1.00</code></td>
+<td style="text-align:left"><code>Kendra</code>, <code>StudioAlpha</code>, <code>Goku</code></td>
+<td style="text-align:left">Full weight — primary creator, studio, or character identity</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Noun</code></strong></td>
+<td style="text-align:center"><code>0.85</code></td>
+<td style="text-align:left"><code>Mansion</code>, <code>Concert</code>, <code>Academy</code></td>
+<td style="text-align:left">High weight — concrete topical/series nouns</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Verb</code></strong></td>
+<td style="text-align:center"><code>0.50</code></td>
+<td style="text-align:left"><code>Running</code>, <code>Singing</code>, <code>Playing</code></td>
+<td style="text-align:left">Discounted — action descriptions rarely identify an archive folder</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Adjective</code></strong></td>
+<td style="text-align:center"><code>0.45</code></td>
+<td style="text-align:left"><code>Candid</code>, <code>Live</code>, <code>New</code>, <code>Vintage</code></td>
+<td style="text-align:left">Discounted — prevents <code>&quot;Candid Interview&quot;</code> from false-matching <code>candid_h265</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Honorific</code></strong></td>
+<td style="text-align:center"><code>0.35</code></td>
+<td style="text-align:left"><code>Doctor</code>, <code>Lady</code>, <code>Miss</code>, <code>Queen</code></td>
+<td style="text-align:left">Heavily discounted — prevents <code>&quot;Doctor Grant&quot;</code> from fuzzy-matching <code>&quot;Doctor Green&quot;</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>FunctionWord</code></strong></td>
+<td style="text-align:center"><code>0.15</code></td>
+<td style="text-align:left"><code>the</code>, <code>of</code>, <code>and</code>, <code>in</code>, <code>with</code></td>
+<td style="text-align:left">Minimal weight — grammatical glue tokens</td>
+</tr>
+</tbody>
+</table>
+<p>The effective match score scales raw string similarity by POS salience controlled by <code>nlp_influence</code> (<code>0.35</code> default) and rejects candidates below <code>min_effective_score</code> (<code>0.84</code>).</p>
+<h3 id="possessive-datepack-code-normalization">Possessive &amp; Date/Pack-Code Normalization</h3>
+<p><strong>Domain Concept</strong>: Stripping leading release-date stamps, numeric scene/pack prefixes (<code>2026-04-10 - </code>, <code>1704_</code>, <code>0101-1-</code>), and trailing English possessive <code>-s</code> inflections (<code>Grants</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>grant</code> without mangling <code>-ss</code> names like <code>Ross</code>).<br>
+<strong>How We Use It</strong>: <code>strip_leading_date_or_pack_code</code> and <code>strip_possessive</code> in <code>rusty_triage</code> expose clean creator stems for <code>[1]</code>–<code>[5]</code> suggestions and pre-fill the <code>a</code> (Add Alias) and <code>n</code> (New Anchor) modals automatically.</p>
+<h3 id="sequel-episode-number-guard">Sequel &amp; Episode Number Guard</h3>
+<p><strong>Domain Concept</strong>: Numeric entity extraction and compatibility checking across sequel/installment markers (<code>2</code>, <code>02</code>, <code>ep2</code>, <code>episode 2</code>, <code>part 2</code>, <code>pt2</code>, <code>vol 2</code>, <code>scene 2</code>).<br>
+<strong>How We Use It</strong>: Enforced in <strong>both</strong> <code>rusty_scanner</code> (<code>sequel_numbers_compatible</code>) and <code>rusty_dedup</code> (<code>extract_sequel_markers</code>):</p>
+<ul>
+<li>In <code>rusty_scanner</code>, <code>&quot;Episode 2&quot;</code> is hard-blocked from fuzzy-matching <code>&quot;Episode 1&quot;</code>.</li>
+<li>In <code>rusty_dedup</code> Pass 1, two videos with conflicting sequel markers (<code>Part 1</code> vs <code>Part 2</code>) are downgraded out of <code>Strong</code> into <code>PotentiallyDistinct</code> so similar title strings + runtimes never bypass visual verification.</li>
+</ul>
+<h3 id="short-acronym-word-boundary-guard">Short-Acronym Word-Boundary Guard</h3>
+<p><strong>Domain Concept</strong>: Requiring strict token or delimiter boundaries for short abbreviations (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">\le 3</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">3</span></span></span></span>–<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn></mrow><annotation encoding="application/x-tex">4</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">4</span></span></span></span> characters) where character-level substring collisions are statistically rampant.<br>
+<strong>How We Use It</strong>: A 2-letter alias like <code>SX</code> matches <code>[SX] Clip.mp4</code> or <code>SX - Clip.mp4</code> (<code>EXACT_CLAUSE</code> / <code>WHOLE_TOKEN_PHRASE</code>) but is strictly forbidden from matching inside <code>sxsw_festival.mp4</code> or fuzzy-matching unrelated 2-letter codes.</p>
+<h3 id="tf-idf-corpus-document-frequency-creator-discovery">TF-IDF / Corpus Document-Frequency Creator Discovery</h3>
+<p><strong>Domain Concept</strong>: Inspired by Term Frequency–Inverse Document Frequency in Information Retrieval, measuring what fraction of documents (filenames) in a scanned batch share a repeating prefix, suffix, or token <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">n</span></span></span></span>-gram.<br>
+<strong>How We Use It</strong>: <code>discover_corpus_creators_tfidf</code> in <code>rusty_dedup</code> scans all discovered video stems in Pass 1; any valid creator <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord mathnormal">n</span></span></span></span>-gram appearing in <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>15</mn><mi mathvariant="normal">%</mi></mrow><annotation encoding="application/x-tex">\ge 15\%</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord">15%</span></span></span></span> of the corpus (<code>--tfidf-creator-threshold 0.15</code>, filtered against media stopwords and keyboard-mash heuristics) is automatically registered in <code>creator_directory.json</code>.</p>
+<h3 id="two-channel-non-short-circuiting-evidence-fusion-corroboration-boost">Two-Channel Non-Short-Circuiting Evidence Fusion &amp; Corroboration Boost</h3>
+<p><strong>Domain Concept</strong>: Multi-modal classifier fusion where independent evidence streams are always evaluated in full rather than short-circuiting on the first hit, rewarding cross-channel agreement.<br>
+<strong>How We Use It</strong>: For every candidate video and every anchor, <code>AnchorMatcher</code> evaluates both the <strong>Enclosing Directory Channel</strong> (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mtext>dir</mtext></msub></mrow><annotation encoding="application/x-tex">S_{\text{dir}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">dir</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, weighted by <code>dir_weight = 0.97</code>) and the <strong>Filename/Title NLP Channel</strong> (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mtext>title</mtext></msub></mrow><annotation encoding="application/x-tex">S_{\text{title}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">title</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, weighted by <code>title_weight = 0.95</code>). When both channels independently match the same anchor (<code>MatchTier::DirAndTitle</code>), a <code>corroboration_boost</code> (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mtext>corr</mtext></msub><mo>=</mo><mn>0.08</mn></mrow><annotation encoding="application/x-tex">b_{\text{corr}} = 0.08</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">b</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">corr</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">0.08</span></span></span></span>) elevates confidence:</p>
+<p class="katex-block"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mtext>Score</mtext><mtext>fused</mtext></msub><mo>=</mo><mi>min</mi><mo>⁡</mo><mtext> ⁣</mtext><mo fence="false" stretchy="true" minsize="1.8em" maxsize="1.8em">(</mo><mn>1.0</mn><mo separator="true">,</mo><mtext> </mtext><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>w</mi><mtext>dir</mtext></msub><msub><mi>S</mi><mtext>dir</mtext></msub><mo separator="true">,</mo><mtext> </mtext><msub><mi>w</mi><mtext>title</mtext></msub><msub><mi>S</mi><mtext>title</mtext></msub><mo stretchy="false">)</mo><mo>+</mo><msub><mi>b</mi><mtext>corr</mtext></msub><mi>min</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>S</mi><mtext>dir</mtext></msub><mo separator="true">,</mo><msub><mi>S</mi><mtext>title</mtext></msub><mo stretchy="false">)</mo><mo fence="false" stretchy="true" minsize="1.8em" maxsize="1.8em">)</mo></mrow><annotation encoding="application/x-tex">\text{Score}_{\text{fused}} = \min\!\Big(1.0,\ \max(w_{\text{dir}} S_{\text{dir}},\ w_{\text{title}} S_{\text{title}}) + b_{\text{corr}} \min(S_{\text{dir}}, S_{\text{title}})\Big)
+</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8333em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord text"><span class="mord">Score</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">fused</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1.8em;vertical-align:-0.65em;"></span><span class="mop">min</span><span class="mspace" style="margin-right:-0.1667em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="delimsizing size2">(</span></span><span class="mord">1.0</span><span class="mpunct">,</span><span class="mspace"> </span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">max</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">dir</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">dir</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace"> </span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">title</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">title</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.8em;vertical-align:-0.65em;"></span><span class="mord"><span class="mord mathnormal">b</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">corr</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">min</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">dir</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0576em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">title</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">)</span><span class="mord"><span class="delimsizing size2">)</span></span></span></span></span></span></p>
+<p>Non-short-circuiting also ensures that a video inside <code>StudioAlpha_Pack/StudioBeta_GuestClip.mp4</code> discovers <strong>both</strong> <code>StudioAlpha</code> (Rank #1 <code>PRIMARY_MOVE</code>) and <code>StudioBeta</code> (Rank #2 <code>SYMLINK</code>).</p>
+<hr>
+<h2 id="3-multimedia-video-engineering-perceptual-hashing">3. Multimedia, Video Engineering &amp; Perceptual Hashing</h2>
+<h3 id="bitrate-video_bitrate_bps-audio_bitrate_bps-4-tier-container-fallback">Bitrate (<code>video_bitrate_bps</code>, <code>audio_bitrate_bps</code>) &amp; 4-Tier Container Fallback</h3>
+<p><strong>Domain Concept</strong>: The number of bits encoded per second of media (<code>bps</code>). Video bitrate directly governs visual detail retention for a given codec and resolution, but different container muxers store (or omit) per-stream bitrate headers differently.<br>
+<strong>How We Use It</strong>:</p>
+<ul>
+<li><strong><code>rusty_dedup</code> 4-Tier Extraction (<code>parse_ffprobe_json</code>)</strong>: Extracts stream bitrates in a single <code>ffprobe</code> pass across all containers:
+<ol>
+<li><strong><code>stream</code></strong>: Explicit <code>stream.bit_rate</code> (standard in MP4/MOV).</li>
+<li><strong><code>tag_bps</code></strong>: Matroska/WebM <code>stream.tags.BPS</code> / <code>BPS-eng</code> metadata tags (since MKV elementary streams omit <code>stream.bit_rate</code>).</li>
+<li><strong><code>container_fallback</code></strong>: <code>format.bit_rate - audio_bitrate_bps</code> when only container-level bitrate is recorded.</li>
+<li><strong><code>size_fallback</code></strong>: <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">⌊</mo><mfrac><mrow><mtext>size_in_bytes</mtext><mo>×</mo><mn>8</mn></mrow><mtext>duration_secs</mtext></mfrac><mo stretchy="false">⌋</mo><mo>−</mo><mtext>audio_bitrate_bps</mtext></mrow><annotation encoding="application/x-tex">\lfloor \frac{\text{size\_in\_bytes} \times 8}{\text{duration\_secs}} \rfloor - \text{audio\_bitrate\_bps}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.5751em;vertical-align:-0.562em;"></span><span class="mopen">⌊</span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.0131em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">duration_secs</span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.527em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">size_in_bytes</span></span><span class="mbin mtight">×</span><span class="mord mtight">8</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.562em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mclose">⌋</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1.0044em;vertical-align:-0.31em;"></span><span class="mord text"><span class="mord">audio_bitrate_bps</span></span></span></span></span> when all header bitrates are absent.</li>
+</ol>
+</li>
+<li><strong><code>rusty_clean</code> 2:1 Quality Weighting</strong>: Weights normalized <code>video_bitrate</code> at <strong><code>2.0×</code></strong> versus <code>audio_bitrate</code> at <strong><code>1.0×</code></strong>, ensuring crisp high-bitrate video masters beat bloated-audio/starved-video encodes.</li>
+</ul>
+<h3 id="codec-vs-container-format-attached_pic-filtering">Codec vs. Container Format (&amp; <code>attached_pic</code> Filtering)</h3>
+<p><strong>Domain Concept</strong>:</p>
+<ul>
+<li>A <strong>container</strong> (<code>.mp4</code>, <code>.mkv</code>, <code>.mov</code>, <code>.avi</code>, <code>.wmv</code>, <code>.webm</code>) is the outer file wrapper multiplexing streams, timestamps, and tags.</li>
+<li>A <strong>codec</strong> (<code>AV1</code>, <code>H.265/HEVC</code>, <code>VP9</code>, <code>H.264/AVC</code>, <code>MPEG-4</code>, <code>WMV</code>, <code>AAC</code>, <code>Opus</code>, <code>FLAC</code>, <code>MP3</code>) is the mathematical compression standard encoding the video or audio bitstream inside the container.<br>
+<strong>How We Use It</strong>: <code>rusty_dedup</code> normalizes FFmpeg codec names (<code>hevc</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>H265</code>, <code>h264</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>H264</code>) and skips embedded cover-art thumbnails (<code>disposition.attached_pic == 1</code>, e.g., MJPEG/PNG poster frames in MP4/MKV) so resolution and codec always reflect the true motion-video track. <code>rusty_clean</code> scores codecs via <code>decision_config.yaml</code> (e.g., preferring modern higher-efficiency <code>AV1</code>/<code>H265</code> over legacy <code>WMV</code>/<code>MPEG4</code> at equal or smaller file sizes).</li>
+</ul>
+<h3 id="difference-hash-dhash-64-bit-98-horizontal-luminance-gradient">Difference Hash (<code>dHash</code> — 64-bit <code>9×8</code> Horizontal Luminance Gradient)</h3>
+<p><strong>Domain Concept</strong>: A locality-sensitive <strong>perceptual hash</strong> that fingerprints visual structure rather than raw file bytes. A video frame is converted to grayscale and downscaled to <code>9</code> columns <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>×</mo></mrow><annotation encoding="application/x-tex">\times</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6667em;vertical-align:-0.0833em;"></span><span class="mord">×</span></span></span></span> <code>8</code> rows (<code>72</code> pixels). Across each of the <code>8</code> rows, adjacent horizontal pixel pairs <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(x, x+1)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord mathnormal">x</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">x</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">1</span><span class="mclose">)</span></span></span></span> for <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><mo stretchy="false">{</mo><mn>0..7</mn><mo stretchy="false">}</mo></mrow><annotation encoding="application/x-tex">x \in \{0..7\}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.5782em;vertical-align:-0.0391em;"></span><span class="mord mathnormal">x</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">{</span><span class="mord">0..7</span><span class="mclose">}</span></span></span></span> are compared:</p>
+<p class="katex-block"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mtext>bit</mtext><mrow><mn>8</mn><mi>y</mi><mo>+</mo><mi>x</mi></mrow></msub><mo>=</mo><mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>1</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mtext>if </mtext><mi>P</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>&lt;</mo><mi>P</mi><mo stretchy="false">(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mn>0</mn></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>otherwise</mtext></mstyle></mtd></mtr></mtable></mrow></mrow><annotation encoding="application/x-tex">\text{bit}_{8y + x} = \begin{cases} 1 &amp; \text{if } P(x, y) &lt; P(x+1, y) \\ 0 &amp; \text{otherwise} \end{cases}
+</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.9805em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord text"><span class="mord">bit</span></span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">8</span><span class="mord mathnormal mtight" style="margin-right:0.0359em;">y</span><span class="mbin mtight">+</span><span class="mord mathnormal mtight">x</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:3em;vertical-align:-1.25em;"></span><span class="minner"><span class="mopen delimcenter" style="top:0em;"><span class="delimsizing size4">{</span></span><span class="mord"><span class="mtable"><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord">1</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord">0</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span><span class="arraycolsep" style="width:1em;"></span><span class="col-align-l"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.69em;"><span style="top:-3.69em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord text"><span class="mord">if </span></span><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mopen">(</span><span class="mord mathnormal">x</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">y</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">&lt;</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mord mathnormal" style="margin-right:0.1389em;">P</span><span class="mopen">(</span><span class="mord mathnormal">x</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord">1</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">y</span><span class="mclose">)</span></span></span><span style="top:-2.25em;"><span class="pstrut" style="height:3.008em;"></span><span class="mord"><span class="mord text"><span class="mord">otherwise</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.19em;"><span></span></span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></p>
+<p>This yields <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>8</mn><mo>×</mo><mn>8</mn><mo>=</mo><mn>64</mn></mrow><annotation encoding="application/x-tex">8 \times 8 = 64</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">8</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">64</span></span></span></span> gradient bits packed into a single <code>u64</code>.<br>
+<strong>How We Use It</strong>: Because relative left-to-right brightness gradients remain stable across re-encoding (<code>H.264</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>H.265</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>AV1</code>), resolution scaling (<code>4K</code> vs <code>720p</code>), bitrate changes, and minor color/gamma shifts, <code>compute_dhash_from_9x8</code> turns every second of video into an <strong>8-byte</strong> <code>u64</code> fingerprint.</p>
+<h3 id="exact-integer-box-filter-downscaling-7272-rightarrow-98">Exact Integer Box-Filter Downscaling (<code>72×72</code> <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> <code>9×8</code>)</h3>
+<p><strong>Domain Concept</strong>: Area-averaging (box filtering) integrates all source pixels falling inside each target cell, preventing aliasing artifacts that point-sampling (<code>nearest-neighbor</code>) would introduce.<br>
+<strong>How We Use It</strong>: <code>dedup_config.yaml</code> sets the default GPU/CPU decode output size to <strong><code>72×72</code></strong> (<code>5,184</code> bytes/frame—<strong>400×–600× smaller</strong> than transferring a <code>1920×1080</code> RGB/YUV frame across PCIe/pipes). Why <code>72×72</code> specifically? Because <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>72</mn><mo>=</mo><mn>9</mn><mo>×</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">72 = 9 \times 8</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">72</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">9</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">8</span></span></span></span>:</p>
+<ul>
+<li>Every target cell in the <code>9×8</code> dHash grid maps to an <strong>exact <code>8×9</code> integer block</strong> (<code>72</code> source luma pixels) with <strong>zero floating-point math and zero fractional boundary interpolation</strong> (<code>downscale_luma_frame_to_9x8</code>).</li>
+<li><code>72</code> is even and widely accepted by hardware video scalers (with <code>144×144</code> recommended if a strict GPU driver requires 16-pixel macroblock alignment).</li>
+</ul>
+<h3 id="ffmpeg-ffprobe-stream-demuxing-an-sn-dn">FFmpeg &amp; FFprobe Stream Demuxing (<code>-an -sn -dn</code>)</h3>
+<p><strong>Domain Concept</strong>: Separating container demuxing (<code>ffprobe</code> reading stream headers/packet tables in milliseconds) from full frame decoding (<code>ffmpeg</code> reconstructing raw pixel planes).<br>
+<strong>How We Use It</strong>: Pass 1a uses <code>ffprobe -v quiet -print_format json -show_format -show_streams</code> for fast header-only metadata extraction. When decoding video frames in Pass 1b/Pass 2, <code>rusty_dedup</code> passes <code>-an -sn -dn</code> to strip audio, subtitle, and data streams at the demuxer level before decoding, outputting raw 8-bit grayscale (<code>-f rawvideo -pix_fmt gray</code>) directly to stdout pipes.</p>
+<h3 id="frame-rate-sampling-tiers-sparse5-prefix1fps-dense1fps">Frame-Rate Sampling Tiers (<code>Sparse5</code>, <code>Prefix1Fps</code>, <code>Dense1Fps</code>)</h3>
+<p><strong>Domain Concept</strong>: Progressive multi-resolution temporal sampling—probing a handful of keyframes first, then a short prefix window, and finally a 1-frame-per-second dense timeline only when earlier gates match.<br>
+<strong>How We Use It</strong>: <code>DecodeKind</code> defines three extraction modes:</p>
+<ol>
+<li><strong><code>Sparse5</code></strong>: Seeks (<code>-ss</code> before <code>-i</code> for fast container keyframe seek) to <strong>10%, 30%, 50%, 70%, and 90%</strong> of video duration (<code>5</code> frames total).</li>
+<li><strong><code>Prefix1Fps</code> (<code>-t 60</code>)</strong>: Decodes only the <strong>first 60 seconds</strong> at <code>fps=1</code> for videos longer than <code>90s</code> (Stage C Early-Exit). If <code>&lt; 50%</code> of the first minute aligns, the remaining multi-minute decode is aborted!</li>
+<li><strong><code>Dense1Fps</code></strong>: Decodes the full video at <code>fps=1</code> (<code>1</code> <code>u64</code> per second, e.g., <code>600</code> <code>u64</code>s = <code>4.8 KB</code> for a 10-minute video).</li>
+</ol>
+<h3 id="gpu-hardware-acceleration-hwaccel-config-test-fast-fail-verification">GPU Hardware Acceleration (<code>hwaccel</code>) &amp; <code>--config-test</code> Fast-Fail Verification</h3>
+<p><strong>Domain Concept</strong>: Offloading compressed bitstream decoding (ASIC blocks like Apple Media Engine, NVIDIA NVDEC, Intel QuickSync, AMD VCN) and frame scaling off general-purpose CPU cores onto dedicated GPU silicon.<br>
+<strong>How We Use It</strong>: <code>rusty_dedup</code> supports <strong>11 hardware backends</strong> in priority order (<code>videotoolbox</code>, <code>cuda</code>, <code>d3d12va</code>, <code>d3d11va</code>, <code>qsv</code>, <code>vaapi</code>, <code>dxva2</code>, <code>vulkan</code>, <code>v4l2m2m</code>, <code>rkmpp</code>, <code>mediacodec</code>) paired with native GPU scalers (<code>scale_vt</code>, NVDEC <code>-resize</code> / <code>scale_cuda</code>, <code>scale_qsv</code>, <code>scale_vaapi</code>, <code>scale_vulkan</code>, <code>scale_rkrga</code>) before <code>hwdownload</code>. On startup, <code>run_config_test</code> decodes an embedded 2-frame H.264 MP4 (<code>CONFIG_TEST_H264_MP4</code>) end-to-end and <strong>fast-fails loudly</strong> if GPU acceleration is enabled in <code>dedup_config.yaml</code> yet no hardware decoder works—never silently degrading a 50 TB scan onto slow CPU decoding. Legacy CPU-only codecs (<code>WMV1/2/3</code>, <code>FLV1</code>) and <code>AV1</code> software fallback (<code>libdav1d</code> SIMD) route cleanly to the dedicated CPU decode worker.</p>
+<h3 id="hamming-distance-popcnt-bitwise-xor">Hamming Distance (<code>POPCNT</code> Bitwise XOR)</h3>
+<p><strong>Domain Concept</strong>: The count of bit positions at which two equal-length binary words differ: <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>d</mi><mi>H</mi></msub><mo stretchy="false">(</mo><mi>a</mi><mo separator="true">,</mo><mi>b</mi><mo stretchy="false">)</mo><mo>=</mo><mtext>popcount</mtext><mo stretchy="false">(</mo><mi>a</mi><mo>⊕</mo><mi>b</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">d_H(a, b) = \text{popcount}(a \oplus b)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0813em;">H</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal">a</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">b</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text"><span class="mord">popcount</span></span><span class="mopen">(</span><span class="mord mathnormal">a</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">⊕</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">b</span><span class="mclose">)</span></span></span></span>.<br>
+<strong>How We Use It</strong>: Comparing two 64-bit <code>dHash</code> frames executes in <strong>two CPU instructions</strong> (<code>XOR</code> + hardware <code>POPCNT</code> via <code>(h1 ^ h2).count_ones()</code>). With <code>--max-hamming-distance 6</code> (default), two frames match when at least <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>58</mn><mi mathvariant="normal">/</mi><mn>64</mn><mo>=</mo><mrow><mn mathvariant="bold">90.6</mn><mi mathvariant="bold">%</mi></mrow></mrow><annotation encoding="application/x-tex">58 / 64 = \mathbf{90.6\%}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord">58/64</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord"><span class="mord mathbf">90.6%</span></span></span></span></span> of their horizontal luminance gradients agree, allowing millions of frame comparisons per millisecond.</p>
+<h3 id="luma-plane-y-in-ycbcr-gray-8-bit">Luma Plane (<code>Y</code> in <code>Y'CbCr</code> / <code>gray</code> 8-bit)</h3>
+<p><strong>Domain Concept</strong>: Digital video codecs (<code>H.264</code>, <code>HEVC</code>, <code>AV1</code>, <code>VP9</code>) store brightness (<strong>Luma</strong>, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>Y</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup></mrow><annotation encoding="application/x-tex">Y&#x27;</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7519em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.2222em;">Y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span></span>) separately from color difference channels (<strong>Chroma</strong>, <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>b</mi></msub><mo separator="true">,</mo><msub><mi>C</mi><mi>r</mi></msub></mrow><annotation encoding="application/x-tex">C_b, C_r</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8778em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0715em;">C</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3361em;"><span style="top:-2.55em;margin-left:-0.0715em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">b</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0715em;">C</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0715em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0278em;">r</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span>, typically subsampled <code>4:2:0</code>). Human vision and structural edges are overwhelmingly carried by the <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>Y</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup></mrow><annotation encoding="application/x-tex">Y&#x27;</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7519em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.2222em;">Y</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span></span></span></span> plane.<br>
+<strong>How We Use It</strong>: FFmpeg outputs 8-bit <code>gray</code> (<code>Y</code> luma bytes, 1 byte/pixel), avoiding pointless <code>YUV -&gt; RGB -&gt; Grayscale</code> color-matrix conversions and cutting memory bandwidth by <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">3\times</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">3</span><span class="mord">×</span></span></span></span> vs. RGB24.</p>
+<h3 id="sliding-window-temporal-alignment-10s-10s">Sliding-Window Temporal Alignment (<code>[-10s .. +10s]</code>)</h3>
+<p><strong>Domain Concept</strong>: Cross-correlating two discrete time series across integer time shifts <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>∈</mo><mo stretchy="false">[</mo><mo>−</mo><mi>S</mi><mo separator="true">,</mo><mo>+</mo><mi>S</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">\Delta t \in [-S, +S]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7224em;vertical-align:-0.0391em;"></span><span class="mord">Δ</span><span class="mord mathnormal">t</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[</span><span class="mord">−</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">+</span><span class="mord mathnormal" style="margin-right:0.0576em;">S</span><span class="mclose">]</span></span></span></span> to find maximum overlap despite leading/trailing trims or studio intro bumpers.<br>
+<strong>How We Use It</strong>: <code>compare_dense_1fps_hashes</code> shifts sequence <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi></mrow><annotation encoding="application/x-tex">B</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0502em;">B</span></span></span></span> relative to <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi></mrow><annotation encoding="application/x-tex">A</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal">A</span></span></span></span> across every offset <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>∈</mo><mo stretchy="false">[</mo><mo>−</mo><mn>10</mn><mtext>s</mtext><mo separator="true">,</mo><mo>+</mo><mn>10</mn><mtext>s</mtext><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">\Delta t \in [-10\text{s}, +10\text{s}]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7224em;vertical-align:-0.0391em;"></span><span class="mord">Δ</span><span class="mord mathnormal">t</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[</span><span class="mord">−</span><span class="mord">10</span><span class="mord text"><span class="mord">s</span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">+</span><span class="mord">10</span><span class="mord text"><span class="mord">s</span></span><span class="mclose">]</span></span></span></span>, computing matched frames divided by overlapping runtime (<code>compared_runtime_secs</code>). If the best offset achieves <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mrow><mn mathvariant="bold">90</mn><mi mathvariant="bold">%</mi></mrow></mrow><annotation encoding="application/x-tex">\ge \mathbf{90\%}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord"><span class="mord mathbf">90%</span></span></span></span></span> (<code>--min-confidence 0.90</code>), the pair is confirmed as a visual duplicate even if one copy has a 7-second intro trimmed off.</p>
+<hr>
+<h2 id="4-algorithms-data-structures-storage-systems">4. Algorithms, Data Structures &amp; Storage Systems</h2>
+<h3 id="3-tier-self-healing-cache-lookup">3-Tier Self-Healing Cache Lookup</h3>
+<p><strong>Domain Concept</strong>: Multi-key content-addressed &amp; filesystem-identity cache resolution so moving or renaming gigabytes of media never invalidates expensive precomputed hashes.<br>
+<strong>How We Use It</strong>: During Pass 1a (<code>rusty_dedup</code>), every file checks <code>rusty_video_cache.db</code> across three tiers before spawning <code>ffprobe</code> or <code>ffmpeg</code>:</p>
+<ol>
+<li><strong>Tier 1 — Exact <code>file_key</code> (<code>path|size|mtime</code>)</strong>: Sub-50µs primary-key hit when a file has not moved.</li>
+<li><strong>Tier 2 — Same-Volume Inode Identity (<code>(dev_id, inode, size_in_bytes, mtime_secs)</code>)</strong>: Instant <code>0</code>-byte-read cache hit when a file was renamed or moved on the same filesystem (<code>fs::rename</code> preserves <code>dev_id</code> + <code>inode</code>), automatically relocating the cached record and <code>BLOB</code>s in SQLite.</li>
+<li><strong>Tier 3 — Cross-Volume Content Fingerprint (<code>(size_in_bytes, blake3_sample_hash)</code>)</strong>: Reads only <code>192 KiB</code> (<code>3 × 64 KiB</code>) when a file moved across different drives (where <code>dev_id</code> and <code>inode</code> change), copying metadata + all <code>sparse</code>/<code>prefix</code>/<code>dense</code> <code>dHash</code> <code>BLOB</code>s to the new path inside SQLite with <strong>zero <code>ffprobe</code> or <code>ffmpeg</code> decoding</strong>.</li>
+</ol>
+<p>Additionally, <code>rusty_scanner</code> (<code>rusty_dedup --record-moves</code>) and <code>rusty_clean</code> (<code>--states-dir</code>) proactively relocate moved paths in <code>rusty_video_cache.db</code> immediately after moving files (preserving <code>mtime</code> across volumes) so subsequent runs hit <strong>Tier 1</strong> directly.</p>
+<h3 id="arg_max-file-backed-batching-inputs-from"><code>ARG_MAX</code> &amp; File-Backed Batching (<code>--inputs-from</code>)</h3>
+<p><strong>Domain Concept</strong>: Operating systems enforce a hard kernel ceiling (<code>ARG_MAX</code> in <code>execve</code>, <code>262,144</code> bytes on macOS, <code>32,767</code> chars on Windows <code>CreateProcess</code>) on total command-line argument + environment bytes; exceeding it fails with <code>E2BIG</code>.<br>
+<strong>How We Use It</strong>: Large creator packs can match <code>2,500–50,000+</code> video paths (<code>300 KB–6 MB</code> of path strings). Rather than splitting an anchor into multiple sub-batches (which would re-walk the anchor folder multiple times and fragment sequence numbering), <code>rusty_scanner</code> writes <code>&lt;anchor_root&gt;</code> + all matched file paths into a UTF-8 newline-delimited list file and invokes <code>rusty_dedup --inputs-from &lt;LIST_FILE&gt;</code> in <strong>one unified pass</strong>.</p>
+<h3 id="atomic-file-replacement-write_temp-fsync-rename">Atomic File Replacement (<code>write_temp</code> + <code>fsync</code> + <code>rename</code>)</h3>
+<p><strong>Domain Concept</strong>: POSIX <code>rename(2)</code> within the same directory is atomic with respect to crashes and concurrent readers: observers see either the complete old file or the complete new file, never a half-written JSON/HTML/YAML file.<br>
+<strong>How We Use It</strong>: Used everywhere persistent state or live-polled files are written—<code>run_manifest.json</code>, <code>execution_report.html</code>, <code>latest_report.html</code>, <code>creator_directory.json</code>, live 500ms telemetry snapshots, and Prometheus <code>.prom</code> textfiles—writing to <code>.&lt;name&gt;.tmp_&lt;pid&gt;</code>, calling <code>File::sync_all()</code>, and atomically renaming into place.</p>
+<h3 id="blake3-cryptographic-partial-file-sampling-3-64-kib-192-kib"><code>BLAKE3</code> Cryptographic Partial-File Sampling (<code>3 × 64 KiB = 192 KiB</code>)</h3>
+<p><strong>Domain Concept</strong>: <code>BLAKE3</code> is a SIMD/Merkle-tree cryptographic hash function capable of multi-GB/s throughput. Hashing three <code>64 KiB</code> slices at the <strong>beginning (<code>0</code>)</strong>, <strong>midpoint (<code>size / 2</code>)</strong>, and <strong>end (<code>size - 64 KiB</code>)</strong> fingerprints a multi-gigabyte video in <code>&lt; 1 ms</code> without reading the entire file off spinning platters.<br>
+<strong>How We Use It</strong>: <code>compute_blake3_sample</code> powers both <strong>Stage A exact byte-identical duplicate confirmation</strong> (when two files share identical <code>size_in_bytes</code> + <code>blake3_sample_hash</code>, skipping video decode completely) and <strong>Tier-3 cross-volume cache self-healing</strong>.</p>
+<h3 id="cost-escalating-funnel-architecture-6-stage-filter-cascade">Cost-Escalating Funnel Architecture (6-Stage Filter Cascade)</h3>
+<p><strong>Domain Concept</strong>: Ordering candidate pair filters strictly by ascending I/O and compute cost (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mtext>s</mtext><mo>→</mo><mtext>ms</mtext><mo>→</mo><mtext>seconds</mtext></mrow><annotation encoding="application/x-tex">\mu\text{s} \rightarrow \text{ms} \rightarrow \text{seconds}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">μ</span><span class="mord text"><span class="mord">s</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">→</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord text"><span class="mord">ms</span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">→</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6944em;"></span><span class="mord text"><span class="mord">seconds</span></span></span></span></span>) so <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&gt;</mo><mn>95</mn><mi mathvariant="normal">%</mi></mrow><annotation encoding="application/x-tex">&gt; 95\%</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.5782em;vertical-align:-0.0391em;"></span><span class="mrel">&gt;</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord">95%</span></span></span></span> of non-duplicate pairs are eliminated before touching expensive full-video decoding.<br>
+<strong>How We Use It</strong>:</p>
+<ol>
+<li><strong>Runtime Window (<code>±10s</code> or <code>±10%</code>)</strong>: <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false">(</mo><mi>N</mi><mi>log</mi><mo>⁡</mo><mi>N</mi><mo>+</mo><mi>K</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">O(N \log N + K)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span></span></span></span> RAM check (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mtext>ns</mtext></mrow><annotation encoding="application/x-tex">\sim\text{ns}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">∼</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.4306em;"></span><span class="mord text"><span class="mord">ns</span></span></span></span></span>).</li>
+<li><strong>Pass 1 Metadata + Creator/Sequel Categorization + Strong Keyframe Fast-Path</strong>: Confirms obvious duplicates and rejects conflicting-creator mismatches using 5 sparse keyframes.</li>
+<li><strong>SQLite <code>pair_scores</code> Recovery &amp; Union-Find Transitive Skip</strong>: Skips already-evaluated or already-clustered pairs in <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mtext>s</mtext></mrow><annotation encoding="application/x-tex">\mu\text{s}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">μ</span><span class="mord text"><span class="mord">s</span></span></span></span></span>.</li>
+<li><strong>Stage A — Exact Size + <code>192 KiB</code> <code>BLAKE3</code></strong>: Confirms byte-identical copies without FFmpeg.</li>
+<li><strong>Stage B — <code>5×5</code> Sparse Keyframe Gate</strong>: Rejects visually unrelated videos if no keyframe pair is within Hamming distance <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\le 6</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">6</span></span></span></span>.</li>
+<li><strong>Stage C (<code>-t 60</code> Early-Exit) <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> Stage D/E (Full <code>1-fps</code> Sliding-Window Alignment)</strong>: Decodes only the first 60s for long videos (<code>&gt; 90s</code>), proceeding to full 1-fps decode and <code>[-10s..+10s]</code> alignment only when the first minute matches <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>50</mn><mi mathvariant="normal">%</mi></mrow><annotation encoding="application/x-tex">\ge 50\%</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7719em;vertical-align:-0.136em;"></span><span class="mrel">≥</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8056em;vertical-align:-0.0556em;"></span><span class="mord">50%</span></span></span></span>.</li>
+</ol>
+<h3 id="inode-device-id-dev_id-inode-monotonic-platter-sweep">Inode &amp; Device ID (<code>(dev_id, inode)</code>) Monotonic Platter Sweep</h3>
+<p><strong>Domain Concept</strong>: On Unix/POSIX filesystems (<code>st_dev</code>, <code>st_ino</code>) and Windows file indices, files with ascending inode numbers generally reside in rough allocation/locality order on disk, whereas alphabetical directory traversal causes severe actuator head thrashing (<code>~10–15 ms</code> per random seek) on spinning mechanical HDDs.<br>
+<strong>How We Use It</strong>: <code>rusty_dedup</code> deduplicates overlapping mounts/hardlinks via <code>HashSet&lt;(dev_id, inode)&gt;</code>, partitions files into a <code>BTreeMap&lt;dev_id, Vec&lt;...&gt;&gt;</code> per physical drive, and sorts each drive's queue by <code>(dev_id, inode, path)</code>—probing sequentially (<code>--hdd-concurrency 1</code> default) on both Pass 1a (<code>ffprobe</code>) and Pass 1b (sparse keyframes).</p>
+<h3 id="lru-cache-boundedhashcache-sqlite-blob-spill">LRU Cache (<code>BoundedHashCache</code>) + SQLite <code>BLOB</code> Spill</h3>
+<p><strong>Domain Concept</strong>: A Least-Recently-Used bounded associative cache evicts the oldest entry once capacity is reached, bounding heap memory while exploiting temporal locality across sliding-window pair evaluations.<br>
+<strong>How We Use It</strong>: <code>VideoRecord</code> strips <code>prefix_1fps_hashes</code> and <code>dense_1fps_hashes</code> from RAM after probing (<code>strip_heavy_hashes</code>), storing them on disk as compact little-endian <code>8-byte/u64</code> binary <code>BLOB</code>s (<code>encode_u64_blob</code>). During Pass 2, <code>BoundedHashCache</code> keeps at most <code>2,000</code> active 1-fps vectors in RAM (<code>~50–100 MB</code> ceiling even on <code>300,000</code> videos), transparently reloading evicted <code>BLOB</code>s from SQLite on demand.</p>
+<h3 id="normalized-multi-criteria-rank-scoring-rusty_clean-90-point-rubric">Normalized Multi-Criteria Rank Scoring (<code>rusty_clean</code> <code>9.0</code>-Point Rubric)</h3>
+<p><strong>Domain Concept</strong>: Multi-attribute decision analysis (MADA) combining ordinal rank normalization across continuous metrics with domain utility lookup tables across categorical metrics.<br>
+<strong>How We Use It</strong>: Within an <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi></mrow><annotation encoding="application/x-tex">N</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span></span></span></span>-file duplicate group, <code>rusty_clean</code> assigns rank points <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1..</mn><mi>N</mi></mrow><annotation encoding="application/x-tex">1..N</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord">1..</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span></span></span></span> (with ties sharing the top rank of their tie group, normalized to <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mi>t</mi><mi>s</mi><mi mathvariant="normal">/</mi><mi>N</mi><mo>∈</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">pts / N \in (0, 1]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">pt</span><span class="mord mathnormal">s</span><span class="mord">/</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1</span><span class="mclose">]</span></span></span></span>) across 6 numeric attributes plus normalized lookup scores in <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">[</mo><mn>0</mn><mo separator="true">,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">[0, 1]</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[</span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1</span><span class="mclose">]</span></span></span></span> for video and audio codecs (<code>decision_config.yaml</code>), totaling <strong><code>9.0000</code> maximum points</strong>:</p>
+<ul>
+<li><code>size_in_bytes</code> (<code>lower_is_better</code>, <code>1.0×</code>) • <code>runtime_in_seconds</code> (<code>higher_is_better</code>, <code>1.0×</code>) • <code>video_height</code> (<code>1.0×</code>) • <code>video_width</code> (<code>1.0×</code>)</li>
+<li><code>video_bitrate</code> (<code>higher_is_better</code>, <strong><code>2.0×</code></strong>) • <code>audio_bitrate</code> (<code>higher_is_better</code>, <strong><code>1.0×</code></strong>)</li>
+<li><code>video_codec</code> (<code>max_score</code> lookup, <code>1.0×</code>) • <code>audio_codec</code> (<code>max_score</code> lookup, <code>1.0×</code>)</li>
+<li><strong>Tie-breaker</strong>: Shortest file path length, then lexicographical path order.</li>
+</ul>
+<h3 id="sliding-window-runtime-bucketing-on-log-n-k">Sliding-Window Runtime Bucketing (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false">(</mo><mi>N</mi><mi>log</mi><mo>⁡</mo><mi>N</mi><mo>+</mo><mi>K</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">O(N \log N + K)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span></span></span></span>)</h3>
+<p><strong>Domain Concept</strong>: Brute-force all-pairs comparison over <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mn>300</mn><mo separator="true">,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">N = 300,000</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">300</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">000</span></span></span></span> videos requires <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>N</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><mn>2</mn></mfrac><mo>≈</mo><mrow><mn mathvariant="bold">4.5</mn><mo>×</mo><msup><mn mathvariant="bold">10</mn><mn mathvariant="bold">10</mn></msup></mrow></mrow><annotation encoding="application/x-tex">\frac{N(N-1)}{2} \approx \mathbf{4.5 \times 10^{10}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.355em;vertical-align:-0.345em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.01em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">2</span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.485em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathnormal mtight" style="margin-right:0.109em;">N</span><span class="mopen mtight">(</span><span class="mord mathnormal mtight" style="margin-right:0.109em;">N</span><span class="mbin mtight">−</span><span class="mord mtight">1</span><span class="mclose mtight">)</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:0.8974em;vertical-align:-0.0833em;"></span><span class="mord"><span class="mord mathbf">4.5</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mord mathbf">1</span><span class="mord"><span class="mord mathbf">0</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mathbf mtight">10</span></span></span></span></span></span></span></span></span></span></span></span></span> pair checks. Sorting by runtime first reduces candidate generation to <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false">(</mo><mi>N</mi><mi>log</mi><mo>⁡</mo><mi>N</mi><mo>+</mo><mi>K</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">O(N \log N + K)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop">lo<span style="margin-right:0.0139em;">g</span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span><span class="mclose">)</span></span></span></span>, where <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi></mrow><annotation encoding="application/x-tex">K</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6833em;"></span><span class="mord mathnormal" style="margin-right:0.0715em;">K</span></span></span></span> is only the pairs within the tolerance window.<br>
+<strong>How We Use It</strong>: Both <code>mark_videos_needing_sparse_keyframes</code> and <code>run_pass1_pair_evaluator</code> sort records ascending by <code>runtime_exact_secs</code> and advance the inner loop only while <code>is_within_runtime_window</code> holds (<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>≤</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>10</mn><mtext>s</mtext><mo separator="true">,</mo><mtext> </mtext><mn>0.10</mn><mo>×</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>t</mi><mn>1</mn></msub><mo separator="true">,</mo><msub><mi>t</mi><mn>2</mn></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\Delta t \le \max(10\text{s},\ 0.10 \times \max(t_1, t_2))</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8193em;vertical-align:-0.136em;"></span><span class="mord">Δ</span><span class="mord mathnormal">t</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">≤</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">max</span><span class="mopen">(</span><span class="mord">10</span><span class="mord text"><span class="mord">s</span></span><span class="mpunct">,</span><span class="mspace"> </span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">0.10</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mop">max</span><span class="mopen">(</span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">1</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal">t</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mclose">))</span></span></span></span>), breaking immediately once <code>v2.runtime</code> exceeds the upper bound. Videos with zero runtime neighbors skip Pass 1b keyframe extraction altogether.</p>
+<h3 id="sqlite3-write-ahead-logging-wal-batched-async-commits">SQLite3 Write-Ahead Logging (<code>WAL</code>) &amp; Batched Async Commits</h3>
+<p><strong>Domain Concept</strong>: In SQLite <code>PRAGMA journal_mode = WAL</code>, mutations append sequentially to a <code>-wal</code> file without locking out concurrent read transactions, and periodic checkpoints fold committed frames back into the main <code>.db</code> file.<br>
+<strong>How We Use It</strong>: Per-volume <code>ffprobe</code> reader handles query <code>rusty_video_cache.db</code> concurrently in Pass 1a while a single dedicated <code>AsyncDbWriter</code> (<code>sqlite-wal-writer</code>) drains an <code>mpsc</code> channel and commits up to <code>500</code> operations (or every <code>2,000 ms</code>) inside one atomic SQLite transaction (<code>&lt; 2 ms</code>/batch), executing <code>PRAGMA wal_checkpoint(TRUNCATE)</code> on clean shutdown.</p>
+<h3 id="symbolic-links-softlinks-vs-cross-volume-streaming-moves">Symbolic Links (Softlinks) vs. Cross-Volume Streaming Moves</h3>
+<p><strong>Domain Concept</strong>:</p>
+<ul>
+<li><strong>Symbolic Link (<code>symlink</code>)</strong>: A lightweight directory entry pointing to a target path (<code>0</code> media bytes duplicated; works across separate mount points/volumes unlike hardlinks).</li>
+<li><strong>Same-Volume Move (<code>rename</code>)</strong> vs. <strong>Cross-Volume Move (<code>EXDEV</code>)</strong>: <code>rename(2)</code> updates directory metadata instantaneously on one filesystem, whereas moving across separate disks returns <code>EXDEV</code> and requires streaming bytes + durability barrier + unlink.<br>
+<strong>How We Use It</strong>: Both <code>rusty_scanner</code> (<code>move_file_never_copy</code>) and <code>rusty_clean</code> (<code>move_file_with_progress</code>) attempt <code>fs::rename</code> first; on <code>EXDEV</code>, they stream in <code>4 MiB</code> chunks, preserve the source file's modification timestamp (<code>set_modified</code>) so SQLite cache keys stay consistent, call <code>File::sync_all()</code>, and delete the source—rolling back the partial destination copy if unlinking the source fails so the <strong>move-never-copy</strong> invariant is never violated. Before creating secondary Rank #2–#4 symlinks, <code>dir_already_references_inode</code> checks <code>fs::metadata</code> (following symlinks) to avoid duplicate links to the same winning inode.</li>
+</ul>
+<h3 id="union-find-disjoint-set-data-structure">Union-Find (Disjoint-Set Data Structure)</h3>
+<p><strong>Domain Concept</strong>: A forest-backed partition structure supporting near-constant <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">(</mo><mi>N</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">O(\alpha(N))</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0278em;">O</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.109em;">N</span><span class="mclose">))</span></span></span></span> amortized <code>find</code> (with path compression) and <code>union</code> (by rank) to maintain connected equivalence components.<br>
+<strong>How We Use It</strong>: <code>UnionFind</code> tracks confirmed duplicate clusters across Pass 1 and Pass 2. Before decoding a candidate pair <code>(i, j)</code> in Pass 2, <code>rusty_dedup</code> checks <code>if uf.find(i) == uf.find(j)</code>: if <code>i</code> and <code>j</code> are already connected transitively (<code>A == B</code> and <code>B == C</code>), decoding <code>(A, C)</code> is skipped completely (<code>pass2_transitive_skip</code>), and final duplicate groups are emitted directly from connected components.</p>
+<hr>
+<h2 id="5-software-architecture-concurrency-observability">5. Software Architecture, Concurrency &amp; Observability</h2>
+<h3 id="bounded-channel-producerconsumer-pipeline-backpressure-sync_channel16">Bounded-Channel Producer–Consumer Pipeline &amp; Backpressure (<code>sync_channel(16)</code>)</h3>
+<p><strong>Domain Concept</strong>: Connecting asynchronous worker threads via fixed-capacity rendezvous/bounded queues (<code>std::sync::mpsc::sync_channel</code>). When a downstream stage is slower than an upstream producer, <code>send()</code> blocks naturally (<strong>backpressure</strong>), preventing unbounded queue growth and out-of-memory crashes.<br>
+<strong>How We Use It</strong>: <code>DecodePipeline</code> runs three dedicated threads—<code>gpu-decode-worker</code>, <code>cpu-decode-worker</code>, and <code>cpu-dhash-worker</code>—connected via <code>sync_channel(16)</code> (<code>FRAME_CHANNEL_CAPACITY = 16</code>), while Pass 2 dispatches hash pairs over another bounded <code>sync_channel(16)</code> to <code>pair-evaluator-pass2</code>. Even across 300,000 videos, at most 16 decoded raw luma frame batches exist in flight at any instant.</p>
+<h3 id="fast-fail-vs-per-file-codec-fallback">Fast-Fail vs. Per-File Codec Fallback</h3>
+<p><strong>Domain Concept</strong>: Separating <strong>systemic environment failures</strong> (broken GPU drivers, missing <code>libcuda</code>/<code>libvulkan</code>, bad <code>hw_scale</code> surface dimensions) from <strong>data-specific unsupported inputs</strong> (a single legacy <code>WMV2</code> or 10-bit <code>Hi10P</code> clip that hardware silicon never supported).<br>
+<strong>How We Use It</strong>: <code>is_fatal_driver_error</code> and <code>hwaccel_init_failed_in_stderr</code> inspect FFmpeg diagnostics: fatal device/driver failures abort immediately with actionable troubleshooting links (<code>RawDecodeOutcome::FatalDriverError</code>), whereas per-file codec/profile rejections (<code>RawDecodeOutcome::CodecRejected</code>) transparently re-dispatch that single video to <code>cpu-decode-worker</code> without halting the batch.</p>
+<h3 id="lock-free-atomic-telemetry-24-bucket-prometheus-histograms">Lock-Free Atomic Telemetry &amp; 24-Bucket Prometheus Histograms</h3>
+<p><strong>Domain Concept</strong>: Recording high-frequency latency and counter metrics across threads using CPU atomic instructions (<code>AtomicU64</code> with <code>Ordering::Relaxed</code>, <code>~3 ns</code>/op, zero mutex contention, zero heap allocation) into fixed upper-bound (<code>le</code>) buckets compatible with Prometheus <code>histogram_quantile()</code>.<br>
+<strong>How We Use It</strong>: <code>AtomicPromHistogram</code> (<code>rusty_dedup/src/telemetry.rs</code>) spans <strong>24 logarithmic-style buckets from <code>10 µs</code> to <code>1,800 s</code> (<code>30 min</code>)</strong>, accurately resolving both <code>20 µs</code> SQLite cache hits and multi-minute <code>4K</code> full-video decodes without clamping <code>p50</code> or collapsing <code>p95</code> into <code>max</code>.</p>
+<h3 id="3-layer-observability-usered-methodologies-bottleneck-advisor">3-Layer Observability, USE/RED Methodologies &amp; Bottleneck Advisor</h3>
+<p><strong>Domain Concept</strong>:</p>
+<ul>
+<li><strong>USE Method</strong> (Brendan Gregg): <em>Utilization</em>, <em>Saturation</em> (backpressure/queue depth), and <em>Errors</em> for every hardware/thread resource.</li>
+<li><strong>RED Method</strong>: <em>Rate</em>, <em>Errors</em>, and <em>Duration</em> distributions for request/job pipelines.<br>
+<strong>How We Use It</strong>:</li>
+</ul>
+<ol>
+<li><strong>Layer 1 — Rust Application Domain</strong>: Every worker role (<code>ffprobe_workers</code>, <code>gpu_decode_worker</code>, <code>cpu_decode_worker</code>, <code>cpu_dhash_worker</code>, <code>pair_evaluator_pass1</code>, <code>pair_evaluator_pass2</code>, <code>sqlite_wal_writer</code>) tracks <code>busy_ns</code>, <code>starved_ns</code> (waiting on upstream input), <code>backpressured_ns</code> (blocked pushing downstream), job histograms, LRU hit rates, and funnel video-hours saved. An automated <strong>Bottleneck Advisor</strong> analyzes thread saturation to recommend concrete tuning (e.g., <code>--hdd-concurrency</code>).</li>
+<li><strong>Layer 2 — OS-Kernel Thread &amp; Child Introspection (<code>rusty_dedup_metrics_harness.py</code>)</strong>: Uses unprivileged native C syscalls (<code>libSystem</code> <code>proc_pidinfo</code> / <code>RUSAGE_INFO_V4</code> on macOS, <code>/proc/&lt;pid&gt;/task</code> on Linux, <code>kernel32</code> Toolhelp32 on Windows) to monitor kernel thread run states and spawned <code>ffmpeg</code> child processes.</li>
+<li><strong>Layer 3 — Host Hardware Syscalls</strong>: Samples host CPU user/sys/idle ratios, load averages, VM memory pressure, and Apple Silicon <code>IOAccelerator</code> / NVIDIA <code>NVML</code> GPU utilization onto a unified Prometheus <code>/metrics</code> endpoint (with <code>--linger-secs</code> holding final scrape state open after fast anchor runs).</li>
+</ol>
+<h3 id="pid-liveness-reconciliation-killpid-0-signal-safe-shutdown">PID Liveness Reconciliation (<code>kill(pid, 0)</code>) &amp; Signal-Safe Shutdown</h3>
+<p><strong>Domain Concept</strong>: Under POSIX, sending signal <code>0</code> via <code>kill(pid, 0)</code> performs kernel process-existence and permission checks without delivering a signal (<code>0</code> or <code>EPERM</code> = process alive; <code>ESRCH</code> = process dead), requiring zero external subprocesses (<code>/bin/ps</code>).<br>
+<strong>How We Use It</strong>:</p>
+<ul>
+<li><strong>Graceful Signals</strong>: <code>orchestrator.rs</code> registers <code>SIGINT</code>, <code>SIGTERM</code>, and <code>SIGHUP</code> handlers that set an <code>AtomicBool</code>, allowing any active <code>TempHoldSession</code> to restore parked files before marking <code>run_manifest.json</code> as <code>&quot;INTERRUPTED&quot;</code> (<strong><code>STOPPED</code></strong>).</li>
+<li><strong>Self-Healing Web UI</strong>: Whenever the report server (<code>GET /</code>, <code>/api/runs</code>, <code>/&lt;run_id&gt;/</code>) or <code>--build-report</code> encounters a historical <code>&quot;IN_PROGRESS&quot;</code> manifest whose PID is no longer alive (<code>!is_pid_alive_fast(pid)</code>), it atomically heals the run on disk to <code>&quot;INTERRUPTED&quot;</code> (<code>STOPPED</code>) so killed or crashed runs never remain stuck showing <code>LIVE</code>.</li>
+</ul>
+<h3 id="state-preserving-live-web-ui-polling-cache-control-no-store">State-Preserving Live Web UI Polling (<code>Cache-Control: no-store</code>)</h3>
+<p><strong>Domain Concept</strong>: Decoupling periodic data refresh (<code>fetch('/api/runs')</code> and <code>fetch('run_manifest.json')</code> with <code>Cache-Control: no-store, max-age=0</code>) from DOM view state (<code>openSeqs</code>, active tab per anchor, search query, KPI filter, Dark/Light theme).<br>
+<strong>How We Use It</strong>: While a run's status is <code>&quot;IN_PROGRESS&quot;</code> (<code>LIVE</code>), both the <code>/</code> Multi-Run Hub (<code>report_server.rs</code>) and <code>execution_report.html</code> (<code>html_report.rs</code>) poll every <code>live_refresh_secs</code> (<code>5s</code> default) and re-render KPI cards and anchor rows in place without collapsing open duplicate tables or resetting user filters—automatically stopping periodic refresh as soon as the run reaches <code>COMPLETED</code> or <code>STOPPED</code>.</p>
+<hr>
+<h2 id="6-tracked-metrics-log-fields-summary-dashboards-reference">6. Tracked Metrics, Log Fields &amp; Summary Dashboards Reference</h2>
+<p>Across terminal heartbeats, end-of-run summaries, JSON audit logs, Prometheus <code>/metrics</code>, and the Web UI dashboard, the suite tracks and surfaces structured telemetry at every stage. Below is the dictionary of every metric and summary field.</p>
+<h3 id="61-rusty_dedup-live-heartbeat-apm-terminal-summary-rusty_dedup-apm-telemetry-summary">6.1 <code>rusty_dedup</code> Live Heartbeat &amp; APM Terminal Summary (<code>RUSTY_DEDUP APM TELEMETRY SUMMARY</code>)</h3>
+<h4 id="a-process-memory-cpu-header">A. Process, Memory &amp; CPU Header</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Summary Field</th>
+<th style="text-align:left">Source / Formula</th>
+<th style="text-align:left">Meaning &amp; How to Read It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>Wall Time</code></strong></td>
+<td style="text-align:left"><code>started_at.elapsed()</code></td>
+<td style="text-align:left">Total end-to-end wall-clock duration of the <code>rusty_dedup</code> run.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Peak RSS</code></strong></td>
+<td style="text-align:left"><code>getrusage(RUSAGE_SELF).ru_maxrss</code></td>
+<td style="text-align:left">High-water mark physical RAM (Resident Set Size in MB) of the <code>rusty_dedup</code> process itself (stays flat at ~75–150 MB even across 300K files).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Rust CPU</code></strong></td>
+<td style="text-align:left"><code>ru_utime + ru_stime</code> (<code>RUSAGE_SELF</code>)</td>
+<td style="text-align:left">Cumulative user + kernel CPU seconds consumed by the Rust binary (coordinator, pure-Rust <code>9×8 dHash</code>, sliding-window alignment, SQLite writer). Typically <code>&lt; 1%</code> of total media CPU.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>FFmpeg/Probe CPU</code></strong></td>
+<td style="text-align:left"><code>ru_utime + ru_stime</code> (<code>RUSAGE_CHILDREN</code>)</td>
+<td style="text-align:left">Cumulative user + kernel CPU seconds consumed by all reaped child <code>ffmpeg</code> and <code>ffprobe</code> processes.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>phase=...</code></strong> <em>(Heartbeat)</em></td>
+<td style="text-align:left"><code>config_test</code> | <code>walk</code> | <code>pass1_ffprobe</code> | <code>pass1_keyframes</code> | <code>pass1_eval</code> | <code>pass2_eval</code> | <code>output</code> | <code>done</code></td>
+<td style="text-align:left">Current execution stage printed in periodic `[Telemetry +Ns</td>
+</tr>
+</tbody>
+</table>
+<h4 id="b-sqlite3-wal-summary-metrics-sqlite3-wal">B. SQLite3 WAL Summary Metrics (<code>SQLite3 WAL: ...</code>)</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Summary Field</th>
+<th style="text-align:left">Source / Formula</th>
+<th style="text-align:left">Meaning &amp; How to Read It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>DB MB</code></strong> (<code>db_bytes</code>)</td>
+<td style="text-align:left">Size of <code>rusty_video_cache.db</code></td>
+<td style="text-align:left">On-disk size of the main unified SQLite3 database file storing <code>file_records</code>, <code>deleted_files_table</code>, and <code>pair_scores</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>WAL MB</code></strong> (<code>wal_bytes</code>)</td>
+<td style="text-align:left">Size of <code>rusty_video_cache.db-wal</code></td>
+<td style="text-align:left">Live size of the Write-Ahead Log journal file during execution. Checkpoint-truncated back to <code>0.00 MB</code> (<code>PRAGMA wal_checkpoint(TRUNCATE)</code>) on clean shutdown.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>commits</code></strong> (<code>sqlite_commits</code>)</td>
+<td style="text-align:left"><code>AsyncDbWriter</code> transaction count</td>
+<td style="text-align:left">Total batched SQLite <code>BEGIN ... COMMIT</code> transactions flushed to disk.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>mutations</code></strong> (<code>sqlite_mutations</code>)</td>
+<td style="text-align:left">Total <code>DbWriteOp</code> items drained</td>
+<td style="text-align:left">Total individual row inserts/updates (<code>UpsertFileRecord</code>, <code>CloneOrRelocateFromKey</code>, <code>UpdateSparseHashes</code>, <code>UpdatePrefixHashes</code>, <code>UpdateDenseHashes</code>, <code>UpsertPairScore</code>) persisted across all commits.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>avg batch</code></strong> (<code>avg_batch_size</code>)</td>
+<td style="text-align:left"><code>mutations / commits</code></td>
+<td style="text-align:left">Write-coalescing efficiency (up to <code>500</code> ops per transaction or every <code>2,000 ms</code>), amortizing <code>fsync</code>/WAL overhead.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>commit p50 / p95 / p99 / max</code></strong></td>
+<td style="text-align:left"><code>sqlite_commit_duration</code> histogram</td>
+<td style="text-align:left">Latency distribution of SQLite WAL batch commits (<code>&lt; 2 ms</code> typical on SSD; <code>p99 &gt; 200 ms</code> warns <code>--states-dir</code> is on slow storage).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>sqlite pending peak</code></strong></td>
+<td style="text-align:left"><code>sqlite_pending_peak</code></td>
+<td style="text-align:left">Highest backlog of uncommitted <code>DbWriteOp</code> messages queued for <code>sqlite-wal-writer</code> at any instant during the run.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="c-thread-utilization-latency-table-thread-utilization-latency">C. Thread Utilization &amp; Latency Table (<code>[Thread Utilization &amp; Latency]</code>)</h4>
+<p>Tracked across all <strong>7 worker roles</strong>: <code>ffprobe_workers</code>, <code>gpu_decode_worker</code>, <code>cpu_decode_worker</code>, <code>cpu_dhash_worker</code>, <code>pair_evaluator_pass1</code>, <code>pair_evaluator_pass2</code>, and <code>sqlite_wal_writer</code>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Column</th>
+<th style="text-align:left">Formula / Definition</th>
+<th style="text-align:left">Operational Insight</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>BusyTime</code> / <code>Busy%</code></strong></td>
+<td style="text-align:left"><code>busy_ns / (busy_ns + starved_ns + backpressured_ns)</code></td>
+<td style="text-align:left">Share of time the worker was actively executing jobs. A stage near <code>Busy% ≈ 100%</code> with <code>Backp% ≈ 0%</code> is the active pipeline throughput ceiling.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Starv%</code></strong></td>
+<td style="text-align:left"><code>starved_ns / total_ns</code></td>
+<td style="text-align:left">Share of time blocked on upstream <code>recv()</code> waiting for work (<code>&lt;0.1%</code> shown whenever non-zero <code>&lt; 0.05%</code>). High <code>Starv%</code> is healthy—it means this stage is faster than upstream producers.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Backp%</code></strong></td>
+<td style="text-align:left"><code>backpressured_ns / total_ns</code></td>
+<td style="text-align:left">Share of time blocked on bounded <code>sync_channel::send()</code> because the downstream stage's 16-slot queue was full. <code>Backp% &gt; 10%</code> pinpoints a downstream bottleneck.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Jobs</code> &amp; <code>Errors</code></strong></td>
+<td style="text-align:left"><code>jobs_completed</code>, <code>errors</code></td>
+<td style="text-align:left">Discrete work units completed (e.g., files probed, videos decoded, frame batches hashed, pairs aligned, WAL batches committed) and recoverable errors handled.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>WallRate</code></strong></td>
+<td style="text-align:left"><code>jobs / (busy_s + starved_s + backp_s)</code></td>
+<td style="text-align:left">Effective throughput over elapsed wall time (auto-scaled to <code>/s</code>, <code>/m</code>, or <code>/h</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>ActiveRate</code></strong></td>
+<td style="text-align:left"><code>jobs / busy_s</code></td>
+<td style="text-align:left"><strong>True instantaneous processing capacity</strong> while the thread actually has work (e.g., <code>pair_evaluator_pass2</code> may show <code>WallRate = 22.5/h</code> while waiting on decodes, yet <code>ActiveRate = 5,000/s</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>p50</code> / <code>p95</code> / <code>max</code></strong></td>
+<td style="text-align:left">24-bucket <code>AtomicPromHistogram</code> (<code>10µs..30m</code>)</td>
+<td style="text-align:left">Median, 95th-percentile tail, and worst-case single-job duration (<code>µs</code>, <code>ms</code>, or <code>s</code>).</td>
+</tr>
+</tbody>
+</table>
+<h4 id="d-queues-bounded-caches-decode-realtime-breakdown">D. Queues, Bounded Caches &amp; Decode Realtime Breakdown</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Summary Field</th>
+<th style="text-align:left">Meaning &amp; How to Read It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>sync_channel(16) stage queue</code> (<code>stage_q</code>)</strong></td>
+<td style="text-align:left">Live and peak slot occupancy (<code>0..16</code>) of decoded raw <code>72×72</code> luma frame batches flowing from GPU/CPU decoders into <code>cpu_dhash_worker</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>peak in-flight luma</code></strong></td>
+<td style="text-align:left">Maximum RAM (in MB) simultaneously occupied by raw grayscale frame buffers in <code>stage_channel(16)</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>eval_channel(16) pair queue</code></strong></td>
+<td style="text-align:left">Peak occupancy (<code>0..16</code>) of decoded 1-fps hash pairs queued for <code>pair_evaluator_pass2</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Prefix 1-fps LRU</code> &amp; <code>Dense 1-fps LRU</code></strong></td>
+<td style="text-align:left">Performance of the two 2,000-entry <code>BoundedHashCache</code> stores: <strong><code>hit rate %</code></strong> (in-RAM hits / total lookups), <strong><code>hits</code></strong> (RAM hits), <strong><code>sqlite_reload</code></strong> (evicted <code>BLOB</code>s reloaded from <code>rusty_video_cache.db</code> without re-decoding!), <strong><code>decode_miss</code></strong> (cold first-time FFmpeg decode), and <strong><code>evict</code></strong> (LRU capacity evictions).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>GPU Overall</code> / <code>CPU Overall: Nx realtime</code></strong></td>
+<td style="text-align:left"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mtext>decoded video duration</mtext><mtext>wall-clock decode time</mtext></mfrac></mrow><annotation encoding="application/x-tex">\frac{\text{decoded video duration}}{\text{wall-clock decode time}}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.2251em;vertical-align:-0.345em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8801em;"><span style="top:-2.655em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">wall-clock decode time</span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.394em;"><span class="pstrut" style="height:3em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord text mtight"><span class="mord mtight">decoded video duration</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.345em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span>. For example, <code>27.3x realtime</code> means 27.3 seconds of video footage were decoded and scaled per 1 second of wall time.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>dHash frames: integer / fractional</code></strong></td>
+<td style="text-align:left">Frames processed via the zero-float exact integer <code>8×9</code> block-average fast path (<code>72×72 -&gt; 9×8</code>) vs. general fractional area-averaging.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>hw_scale_fallbacks</code></strong></td>
+<td style="text-align:left">Count of GPU-decoded videos where hardware scaling (<code>scale_vt</code>, <code>scale_cuda</code>, etc.) rejected a pixel format and fell back to CPU <code>scale=72:72</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>GPU-&gt;CPU Codec Routes</code></strong></td>
+<td style="text-align:left">Breakdown by <code>CODEC[legacy_codec]</code> (CPU-only formats like <code>WMV</code> routed directly to <code>cpu_decode_worker</code>) and <code>CODEC[codec_rejected]</code> (per-file GPU profile rejections like <code>Hi10P</code> retried on CPU).</td>
+</tr>
+</tbody>
+</table>
+<h4 id="e-per-volume-hdd-probing-duplicate-funnel-summary">E. Per-Volume HDD Probing &amp; Duplicate Funnel Summary</h4>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Summary Field</th>
+<th style="text-align:left">Meaning &amp; How to Read It</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>dev_id=&lt;id&gt;: probed / sqlite_hits / errors</code></strong></td>
+<td style="text-align:left">Per-physical-filesystem breakdown of fresh <code>ffprobe</code> header reads vs. unified SQLite cache hits (Tier 1 exact, Tier 2 same-volume inode heal, Tier 3 cross-volume <code>BLAKE3</code> heal), plus <code>bitrate_reprobes</code> and <code>ffprobe p50/p95/max</code> vs. <code>lookup p50/p95</code>. Prints <code>ffprobe: N/A (100% SQLite cache hit)</code> when every file on a drive hit cache.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>FFprobe Bitrate Sources</code></strong></td>
+<td style="text-align:left">Counts per `(video</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>strong_fastpath_confirmed</code> / <code>conflict_rejected</code></strong></td>
+<td style="text-align:left">Pass-1 pairs confirmed immediately via metadata + 5 sparse keyframes (skipping Pass 2) vs. pairs rejected early due to conflicting creators with <code>&lt; 40%</code> keyframe similarity.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>sqlite_recovered</code> / <code>transitive_skip</code> / <code>blake3</code></strong></td>
+<td style="text-align:left">Pass-2 pairs answered instantly from <code>pair_scores</code> cache, skipped via <code>UnionFind</code> transitivity (<code>A==B</code> &amp; <code>B==C</code>), or confirmed byte-identical via <code>size + 192KB BLAKE3</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>stage_b_rej</code> / <code>stage_c_60s_rej</code></strong></td>
+<td style="text-align:left">Pairs rejected cheaply by the <code>5×5</code> sparse keyframe gate (Stage B) or the <code>-t 60</code> first-minute 1-fps early-exit gate (Stage C).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>stage_e_confirmed</code> / <code>stage_e_distinct</code></strong></td>
+<td style="text-align:left">Pairs reaching full <code>1-fps</code> sliding-window alignment (<code>[-10s..+10s]</code>) and resolved as duplicates (<code>&gt;= 90%</code>) or distinct (<code>&lt; 90%</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Estimated full-video decode hours avoided</code></strong></td>
+<td style="text-align:left">Total hours of video footage spared from full <code>1-fps</code> FFmpeg decoding across isolated runtime pruning, Pass-1 fast-path, Stage-B sparse rejection, and Stage-C 60s early-exit.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>[Bottleneck Advisor]</code></strong></td>
+<td style="text-align:left">Automated end-of-run diagnostics checking 4 rules: (1) <code>gpu_decode_worker</code> <code>Backp% &gt; 10%</code>, (2) Dense LRU <code>hit_rate &lt; 80%</code> with evictions, (3) SQLite WAL <code>commit p99 &gt; 200 ms</code>, and (4) <code>&gt; 15%</code> GPU$\rightarrow$CPU codec routing.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="62-3-layer-prometheus-metric-families-get-9185metrics">6.2 3-Layer Prometheus Metric Families (<code>GET :9185/metrics</code>)</h3>
+<p>For PromQL recipes and per-label breakdowns, see <a href="03_metrics_and_observability.md">docs/03_metrics_and_observability.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Layer</th>
+<th style="text-align:left">Metric Prefix / Families</th>
+<th style="text-align:left">What Is Exported</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Layer 1 — Rust Application (<code>src/prometheus.rs</code>)</strong></td>
+<td style="text-align:left"><code>rusty_dedup_info</code>, <code>rusty_dedup_phase</code>, <code>rusty_dedup_uptime_seconds</code>, <code>rusty_dedup_thread_{time_seconds_total,jobs_total,errors_total,job_duration_seconds}</code>, <code>rusty_dedup_volume_{files_total,blake3_bytes_total,ffprobe_duration_seconds,sqlite_lookup_duration_seconds}</code>, <code>rusty_dedup_ffprobe_bitrate_source_total</code>, <code>rusty_dedup_decode_{video_seconds_total,wall_seconds_total,frames_total}</code>, <code>rusty_dedup_gpu_{hw_scale_fallbacks_total,to_cpu_routes_total}</code>, <code>rusty_dedup_dhash_{frames_total,frame_duration_seconds}</code>, <code>rusty_dedup_channel_depth{_peak}</code>, <code>rusty_dedup_inflight_luma_bytes{_peak}</code>, <code>rusty_dedup_lru_cache_ops_total</code>, <code>rusty_dedup_funnel_pairs_total</code>, <code>rusty_dedup_video_seconds_avoided_total</code>, <code>rusty_dedup_sqlite_{commits_total,mutations_total,commit_duration_seconds,file_bytes}</code>, <code>rusty_dedup_process_{max_rss_bytes,cpu_seconds_total}</code></td>
+<td style="text-align:left">All in-process pipeline stages, USE/RED thread counters &amp; 24-bucket histograms, decode realtime counters, LRU caches, funnel savings, and SQLite3 WAL size/commit metrics.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Layer 2 — OS Kernel &amp; Child Tree (<code>rusty_dedup_metrics_harness.py</code>)</strong></td>
+<td style="text-align:left"><code>rusty_dedup_harness_target_alive</code>, <code>rusty_dedup_os_thread_{cpu_seconds_total,cpu_usage_ratio,state}</code>, <code>rusty_dedup_os_process_{rss_bytes,disk_io_bytes_total}</code>, <code>rusty_dedup_os_child_processes_active</code></td>
+<td style="text-align:left">Kernel-measured per-thread CPU &amp; scheduler state (<code>running</code>, <code>waiting</code>, and <code>disk_io</code> uninterruptible sleep!), live child <code>ffmpeg</code>/<code>ffprobe</code> RSS + physical disk read/write bytes, and active child process counts.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Layer 3 — Host Hardware (<code>rusty_dedup_metrics_harness.py</code>)</strong></td>
+<td style="text-align:left"><code>rusty_dedup_host_cpu_utilization_ratio</code>, <code>rusty_dedup_host_load_average</code>, <code>rusty_dedup_host_memory_gb</code> (<code>used</code>, <code>free</code>, <code>total</code>, <code>wired</code>, <code>compressed</code>), <code>rusty_dedup_host_gpu_utilization_ratio</code> (<code>core</code>, <code>decoder</code>, <code>renderer</code>, <code>tiler</code>), <code>rusty_dedup_host_gpu_memory_mb</code></td>
+<td style="text-align:left">Whole-machine CPU, Unix load averages, macOS/Linux/Windows VM memory pools, and Apple Silicon <code>IOAccelerator</code> / NVIDIA <code>NVML</code> hardware decoder utilization.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="63-rusty_clean-summary-structured-audit-fields-_cleanjson">6.3 <code>rusty_clean</code> Summary &amp; Structured Audit Fields (<code>*_clean.json</code>)</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Metric / JSON Field</th>
+<th style="text-align:left">Where It Appears</th>
+<th style="text-align:left">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>Duplicate Groups Processed</code></strong></td>
+<td style="text-align:left">Terminal Summary</td>
+<td style="text-align:left">Number of confirmed duplicate clusters (<code>N &gt;= 2</code> valid files) scored and resolved.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Files Retained (Winners)</code></strong> &amp; <strong><code>Duplicates Deleted</code></strong></td>
+<td style="text-align:left">Terminal Summary</td>
+<td style="text-align:left">Count of highest-scoring winning files preserved vs. inferior duplicate copies removed from disk (and archived to <code>deleted_files_table</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Winners Moved to Target</code></strong> <em>(+ skipped already in target)</em></td>
+<td style="text-align:left">Terminal Summary (<code>-t</code>)</td>
+<td style="text-align:left">Winning files relocated into <code>--target</code> vs. winners already residing inside <code>--target</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Non-Dups Moved to Target</code></strong> <em>(Phase-2 Consolidation)</em></td>
+<td style="text-align:left">Terminal Summary (<code>-t</code>)</td>
+<td style="text-align:left">Unique non-duplicate videos discovered in <code>input_directories</code> and consolidated into <code>--target</code>.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Total Volume Moved</code></strong> &amp; <strong><code>Disk Space Reclaimed</code></strong></td>
+<td style="text-align:left">Terminal Summary</td>
+<td style="text-align:left">Total bytes (<code>MB</code>/<code>GB</code>) physically moved into <code>--target</code> and total disk bytes freed by deleting duplicate losers.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>Cross-Dir Symlinks Created</code></strong></td>
+<td style="text-align:left">Terminal Summary (no <code>-t</code>)</td>
+<td style="text-align:left">Symbolic links placed in loser directories pointing back to the retained winner when <code>--target</code> is not used.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>&lt;attr&gt;_raw</code> / <code>&lt;attr&gt;_points</code> / <code>&lt;attr&gt;_normalized</code></strong></td>
+<td style="text-align:left"><code>*_clean.json</code> &amp; HTML Level 3</td>
+<td style="text-align:left">Raw media value, ordinal rank points (<code>1..N</code> or codec lookup score), and weighted normalized contribution toward <code>total_normalized_score</code> (<code>max 9.0000</code>, with <code>video_bitrate</code> weighted <code>2.0×</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>tie_broken_by_shortest_path</code></strong></td>
+<td style="text-align:left"><code>*_clean.json</code> &amp; HTML Level 3</td>
+<td style="text-align:left"><code>true</code> when the top two files scored within <code>1e-9</code> across all 8 attributes and the deterministic shortest-path tie-breaker selected the winner.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="64-rusty_scanner-live-summary-run_manifestjson-runtotals-web-ui-kpis">6.4 <code>rusty_scanner</code> Live Summary, <code>run_manifest.json</code> (<code>RunTotals</code>) &amp; Web UI KPIs</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Metric / Manifest Field</th>
+<th style="text-align:left">Surface</th>
+<th style="text-align:left">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong><code>status</code></strong> (<code>LIVE</code> / <code>STOPPED</code> / <code>COMPLETED</code>)</td>
+<td style="text-align:left">Hub (<code>/</code>), Report Header &amp; <code>run_manifest.json</code></td>
+<td style="text-align:left"><code>&quot;IN_PROGRESS&quot;</code> renders <strong><code>LIVE</code></strong> (amber, auto-refreshing every <code>live_refresh_secs</code> while <code>pid</code> is alive); <code>&quot;INTERRUPTED&quot;</code> renders <strong><code>STOPPED</code></strong> (red, auto-refresh off, set on <code>SIGINT</code>/<code>SIGTERM</code> or dead-PID reconciliation); <code>&quot;COMPLETED&quot;</code> renders <strong><code>COMPLETED</code></strong> (green).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>passes_executed</code></strong> (<em>Convergence Passes Run</em>)</td>
+<td style="text-align:left">Terminal &amp; Report Subtitle</td>
+<td style="text-align:left">Number of outer discovery <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>→</mo></mrow><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.3669em;"></span><span class="mrel">→</span></span></span></span> consolidation passes executed before zero actionable matched files remained.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>anchor_batches</code></strong> / <strong><code>dedup_runs</code></strong> / <strong><code>clean_runs</code></strong></td>
+<td style="text-align:left">Terminal &amp; KPI Card #1</td>
+<td style="text-align:left">Total Rank #1 anchor batches executed (one single <code>--inputs-from</code> pass per anchor), <code>rusty_dedup</code> runs, and <code>rusty_clean</code> invocations (triggered only when <code>duplicates.len() &gt; 0</code>).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>misc_files_evaluated</code></strong></td>
+<td style="text-align:left">Hub &amp; KPI Card #1</td>
+<td style="text-align:left">Total matched incoming miscellaneous video files processed across all anchor batches.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>direct_moves</code></strong> (<code>DIRECT_NO_DUP</code>) &amp; <strong><code>phase2_nondup_moves</code></strong> (<code>CLEAN_PHASE2_NON_DUP</code>)</td>
+<td style="text-align:left">Terminal, KPI Card #2 &amp; Moves Tab</td>
+<td style="text-align:left">Unique incoming files moved directly via <code>rusty_scanner</code>'s fast path (<code>0</code> duplicates in batch) vs. unique incoming files moved during <code>rusty_clean</code> Phase 2 alongside a duplicate group.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>duplicate_groups</code></strong> &amp; <strong><code>duplicates_deleted</code></strong></td>
+<td style="text-align:left">Hub &amp; KPI Card #3</td>
+<td style="text-align:left">Confirmed duplicate clusters and total deleted loser copies across the entire run.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>anchor_upgrades</code></strong> (<code>★</code>), <strong><code>existing_anchor_kept</code></strong>, <strong><code>misc_batch_deduped</code></strong>, <strong><code>intra_anchor_cleanup</code></strong></td>
+<td style="text-align:left">Hub, KPI Card #4 &amp; Group Badges</td>
+<td style="text-align:left">Roll-up counts of the four duplicate consolidation outcomes (highlighting how many times incoming media upgraded your existing library quality).</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>bytes_moved</code></strong> &amp; <strong><code>bytes_reclaimed</code></strong></td>
+<td style="text-align:left">Hub, Terminal &amp; KPI Cards #2 / #5</td>
+<td style="text-align:left">Total bytes consolidated into anchor destinations and total disk space freed by deleting inferior duplicates.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>symlinks_created</code></strong> &amp; <strong><code>symlinks_skipped_existing</code></strong></td>
+<td style="text-align:left">Terminal, KPI Card #6 &amp; Symlinks Tab</td>
+<td style="text-align:left">Secondary <strong>Rank #2–#4</strong> co-anchor symlinks created vs. skipped because the secondary anchor already referenced the winning inode.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong><code>unmatched_count</code></strong> &amp; <strong><code>quarantined_error_count</code></strong></td>
+<td style="text-align:left">Terminal &amp; Bottom Drawers</td>
+<td style="text-align:left">Unmatched files written to <code>un.txt</code> (<code>misc_files.txt</code>) for <code>rusty_triage</code>, and any files quarantined from retry due to missing anchor folders or I/O errors.</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Pair Telemetry (<code>*_pairs.json</code>)</strong>: <code>initial_category</code>, <code>final_outcome</code>, <code>confidence</code>, <code>matched_frames</code>, <code>compared_runtime_secs</code>, <code>best_offset_secs</code>, <code>detection_method</code></td>
+<td style="text-align:left"><code>dedup/*_pairs.json</code> &amp; HTML Group Footer</td>
+<td style="text-align:left">Per-pair Pass 1/Pass 2 audit trail recording bucket (<code>Strong</code> / <code>Weak</code> / <code>PotentiallyDistinct</code>), frame match ratio (<code>matched_frames / compared_runtime_secs</code>), optimal temporal shift (<code>best_offset_secs</code>), and exact funnel gate or GPU/CPU decoder that produced the verdict.</td>
+</tr>
+</tbody>
+</table>
+
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:false,theme:window.__mermaidTheme||'default'});window.__renderMermaid=async function(){var prefix='m'+Date.now()+'_';var scale=0.8;var els=document.querySelectorAll('pre.mermaid');for(var i=0;i<els.length;i++){var el=els[i];try{var r=await mermaid.render(prefix+i,el.textContent||'');el.innerHTML=r.svg}catch(e){var msg=(e.message||String(e)).replace(/</g,'&lt;').replace(/>/g,'&gt;');el.innerHTML='<div class="mermaid-error">'+msg+'</div>'}/* Remove temp divs mermaid leaves on body (not cleaned up on error) */document.querySelectorAll('body>[id^="d'+prefix+'"]').forEach(function(x){x.remove()});if(scale>0){var svg=el.querySelector('svg');if(svg){var mw=svg.style.maxWidth;var natW=mw?parseFloat(mw):parseFloat(svg.getAttribute('width'));if(!isNaN(natW)){svg.setAttribute('width',(natW*scale)+'px');svg.style.maxWidth='none';svg.removeAttribute('height');svg.style.height='auto'}}}el.style.visibility='visible'}};window.__renderMermaidDone=window.__renderMermaid();</script>
+
+</body>
+</html>
